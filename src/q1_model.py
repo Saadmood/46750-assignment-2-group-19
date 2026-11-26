@@ -93,7 +93,7 @@ def solve_community(com):
     cap = contract.capacity_limit_kW
     Net = {} # A dictionary to store the member id, hour and the net consumption by that member in that hour
     Local_cost = {} # The individual cost the member has like the cost of producing PV and the disutility
-
+    Appliances = {}
     for member in com.members: # member is iterated through each members available
         i = member.consumer_id
         Load, PV, Deviation, Charge, Discharge, SOC = (add_appliances(model, member, T))
@@ -103,6 +103,13 @@ def solve_community(com):
             member.linear_disutility * Deviation[t]
             + member.pv_marginal_cost * PV[t]
             for t in T) # The disutility is added with the price of PV
+        Appliances[i] = {
+            "load": Load,
+            "pv": PV,
+            "deviation": Deviation,
+            "charge": Charge,
+            "discharge": Discharge,
+            "soc": SOC}
     Import = model.addVars(T, lb=0, name="Community_import")
     Export = model.addVars(T, lb=0, name="Community_export")
     Exceedance = model.addVars(T, lb=0, name="Exceedance")
@@ -125,6 +132,13 @@ def solve_community(com):
     model.optimize()
     if model.Status != GRB.OPTIMAL:
         raise RuntimeError("Community optimization failed")
+
+    Member_results = {}
+    for i in Appliances:
+        Member_results[i] = {}
+        for key in Appliances[i]:
+            Member_results[i][key] = np.array([
+                Appliances[i][key][t].X for t in T])
     return {
     "cost": model.ObjVal,
     "import": np.array([Import[t].X for t in T]),
@@ -133,10 +147,88 @@ def solve_community(com):
     "dual_price": np.array([Balance[t].Pi for t in T]),
     "meter_cost": Meter_cost.getValue(),
     "local_cost": {i: Local_cost[i].getValue() for i in Local_cost},
-    "net": {i: np.array([Net[i][t].getValue() for t in T]) for i in Net}}
+    "net": {i: np.array([Net[i][t].getValue() for t in T]) for i in Net},
+    "members": Member_results}
 
+def individual_cost_breakdown(com, results, contract=None):
+    Energy = 0
+    Tariff = 0
+    Penalty = 0
+    Disutility = 0
+    PV_cost = 0
+    for member in com.members:
+        i = member.consumer_id
+        r = results[i]
+        if contract is None:
+            a = member.import_tariff
+            b = member.export_tariff
+            alpha = 0
+        else:
+            beta = contract.tariff_discount_ratio
+            a = (1 - beta) * member.import_tariff
+            b = (1 - beta) * member.export_tariff
+            alpha = contract.penalty_DKK_per_kWh
+        Energy += np.sum(member.energy_price *(r["import"] - r["export"]))
+        Tariff += np.sum(a * (r["import"] - r["exceedance"])+ b * r["export"])
+        Penalty += np.sum(alpha * r["exceedance"])
+        Disutility += np.sum(member.linear_disutility * r["deviation"])
+        PV_cost += np.sum(member.pv_marginal_cost * r["pv"])
+    return {
+        "energy": Energy,
+        "tariff": Tariff,
+        "penalty": Penalty,
+        "disutility": Disutility,
+        "pv": PV_cost}
 
+def community_cost_breakdown(com, results):
+    contract = com.contract
+    beta = contract.tariff_discount_ratio
+    alpha = contract.penalty_DKK_per_kWh
+    a = (1 - beta) * com.import_tariff
+    b = (1 - beta) * com.export_tariff
+    Energy = np.sum(com.energy_price *(results["import"] - results["export"]))
+    Tariff = np.sum(a * (results["import"] - results["exceedance"])+ b * results["export"])
+    Penalty = np.sum(alpha * results["exceedance"])
+    Disutility = 0
+    PV_cost = 0
+    for member in com.members:
+        i = member.consumer_id
+        r = results["members"][i]
+        Disutility += np.sum(member.linear_disutility * r["deviation"])
+        PV_cost += np.sum(member.pv_marginal_cost * r["pv"])
+    return {
+        "energy": Energy,
+        "tariff": Tariff,
+        "penalty": Penalty,
+        "disutility": Disutility,
+        "pv": PV_cost}
 
+def flexibility_analysis(com, results):
+
+    flexibility = {
+        "C1": 0,
+        "C2": 0,
+        "C3": 0,
+        "C4": 0}
+
+    for member in com.members:
+
+        i = member.consumer_id
+        consumer_class = i.split("_")[0]
+
+        reference = member.reference_load
+        optimized = results[i]["load"]
+
+        difference = optimized - reference
+
+        increase = np.sum(np.maximum(difference, 0))
+        decrease = np.sum(np.maximum(-difference, 0))
+
+        shifted = min(increase, decrease)
+
+        flexibility[consumer_class] += shifted
+
+    return flexibility
 
 if __name__ == "__main__":
     com = load_community("base", day="d1")
@@ -150,16 +242,67 @@ if __name__ == "__main__":
     total_R = sum(r["cost"] for r in results_R.values())
     total_I = sum(r["cost"] for r in results_I.values())
     total_C = results_C["cost"]
+    aggregate_R = np.zeros(24)
+    aggregate_I = np.zeros(24)
+    for result in results_R.values():
+        aggregate_R += result["import"]
+    for result in results_I.values():
+        aggregate_I += result["import"]
+    aggregate_C = results_C["import"]
+    breakdown_R = individual_cost_breakdown(com, results_R)
+    breakdown_I = individual_cost_breakdown(com, results_I, com.contract)
+    breakdown_C = community_cost_breakdown(com, results_C)
+    energy_cost_R = 0
+
+    flexibility_R = flexibility_analysis(com, results_R)
+
+    flexibility_I = flexibility_analysis(com, results_I)
+
+    flexibility_C = flexibility_analysis(com, results_C["members"])
+    cap = com.contract.capacity_limit_kW
+
+    congestion_R = congestion_metrics(aggregate_R, cap)
+    congestion_I = congestion_metrics(aggregate_I, cap)
+    congestion_C = congestion_metrics(aggregate_C, cap)
+    congestion_R["peak"]
+    congestion_C["total_exceedance"]
 
     print("Total R:", total_R)
     print("Total I:", total_I)
     print("Total C:", total_C)
     print("\nIndividual consumer costs:")
     print(f"{'Consumer':<12} {'R':>12} {'I':>12}")
-
+    print("R:", breakdown_R)
+    print("I:", breakdown_I)
+    print("C:", breakdown_C)
+    print("R flexibility:", flexibility_R)
+    print("I flexibility:", flexibility_I)
+    print("C flexibility:", flexibility_C)
+    # print(f"Percentage peak reduction of I relative to R is: {(congestion_R['peak'] - congestion_I['peak']) / congestion_R['peak'] * 100}")
+    # print(f"Percentage peak reduction of C relative to R is: {(congestion_R['peak'] - congestion_C['peak']) / congestion_R['peak'] * 100}")
     for member in com.members:
         i = member.consumer_id
 
         print(f"{i:<12} "
             f"{results_R[i]['cost']:>12.6f} "
             f"{results_I[i]['cost']:>12.6f}")
+
+def congestion_metrics(aggregate, cap):
+    # array of 24 aggregates
+    peak = np.max(aggregate)
+    peak_hour = np.argmax(aggregate)
+
+    exceedance = np.maximum(aggregate - cap, 0)
+
+    max_exceedance = np.max(exceedance)
+    total_exceedance = np.sum(exceedance)
+
+    congested_hours = np.sum(exceedance > 1e-6)
+
+    return {
+        "peak": peak,
+        "peak_hour": peak_hour,
+        "max_exceedance": max_exceedance,
+        "total_exceedance": total_exceedance,
+        "congested_hours": congested_hours}
+
