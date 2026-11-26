@@ -34,9 +34,7 @@ def solve_individual(member, contract=None):
     model = gp.Model("Reference")
     model.Params.OutputFlag = 0
 
-    Load, PV, Deviation, Charge, Discharge, SOC = (
-        add_appliances(model, member, T)
-    )
+    Load, PV, Deviation, Charge, Discharge, SOC = (add_appliances(model, member, T))
     # Import and exports and its constraints
     Import = model.addVars(T, lb=0, vtype=GRB.CONTINUOUS, name='imports')
     Export = model.addVars(T, lb=0, vtype=GRB.CONTINUOUS, name="export")
@@ -95,9 +93,7 @@ def solve_community(com):
 
     for member in com.members:
         i = member.consumer_id
-        Load, PV, Deviation, Charge, Discharge, SOC = (
-            add_appliances(model, member, T))
-
+        Load, PV, Deviation, Charge, Discharge, SOC = (add_appliances(model, member, T))
         Net[i] = {
             t: Load[t] - PV[t] + Charge[t] - Discharge[t]
             for t in T}
@@ -124,9 +120,7 @@ def solve_community(com):
 
     model.setObjective(
         gp.quicksum(Local_cost.values()) + Meter_cost, GRB.MINIMIZE)
-
     model.optimize()
-
     if model.Status != GRB.OPTIMAL:
         raise RuntimeError("Community optimization failed")
     return {
@@ -148,9 +142,7 @@ if __name__ == "__main__":
     results_I = {}
     for member in com.members:
         results_R[member.consumer_id] = solve_individual(member)
-
-        results_I[member.consumer_id] = solve_individual(
-            member, com.contract)
+        results_I[member.consumer_id] = solve_individual(member, com.contract)
     results_C = solve_community(com)
 
     total_R = sum(r["cost"] for r in results_R.values())
@@ -166,8 +158,6 @@ if __name__ == "__main__":
     for member in com.members:
         i = member.consumer_id
 
-        print(
-            f"{i:<12} "
+        print(f"{i:<12} "
             f"{results_R[i]['cost']:>12.6f} "
-            f"{results_I[i]['cost']:>12.6f}"
-        )
+            f"{results_I[i]['cost']:>12.6f}")
