@@ -232,6 +232,7 @@ def flexibility_analysis(com, results):
 
 if __name__ == "__main__":
     com = load_community("base", day="d1")
+    cap = com.contract.capacity_limit_kW
     results_R = {}
     results_I = {}
     for member in com.members:
@@ -255,17 +256,8 @@ if __name__ == "__main__":
     energy_cost_R = 0
 
     flexibility_R = flexibility_analysis(com, results_R)
-
     flexibility_I = flexibility_analysis(com, results_I)
-
     flexibility_C = flexibility_analysis(com, results_C["members"])
-    cap = com.contract.capacity_limit_kW
-
-    congestion_R = congestion_metrics(aggregate_R, cap)
-    congestion_I = congestion_metrics(aggregate_I, cap)
-    congestion_C = congestion_metrics(aggregate_C, cap)
-    congestion_R["peak"]
-    congestion_C["total_exceedance"]
 
     print("Total R:", total_R)
     print("Total I:", total_I)
@@ -278,8 +270,7 @@ if __name__ == "__main__":
     print("R flexibility:", flexibility_R)
     print("I flexibility:", flexibility_I)
     print("C flexibility:", flexibility_C)
-    # print(f"Percentage peak reduction of I relative to R is: {(congestion_R['peak'] - congestion_I['peak']) / congestion_R['peak'] * 100}")
-    # print(f"Percentage peak reduction of C relative to R is: {(congestion_R['peak'] - congestion_C['peak']) / congestion_R['peak'] * 100}")
+
     for member in com.members:
         i = member.consumer_id
 
@@ -305,4 +296,15 @@ def congestion_metrics(aggregate, cap):
         "max_exceedance": max_exceedance,
         "total_exceedance": total_exceedance,
         "congested_hours": congested_hours}
+
+
+
+if __name__ == "__main__":
+    congestion_R = congestion_metrics(aggregate_R, cap)
+    congestion_I = congestion_metrics(aggregate_I, cap)
+    congestion_C = congestion_metrics(aggregate_C, cap)
+
+# print(f"Percentage peak reduction of I relative to R is: {(congestion_R['peak'] - congestion_I['peak']) / congestion_R['peak'] * 100}")
+# print(f"Percentage peak reduction of C relative to R is: {(congestion_R['peak'] - congestion_C['peak']) / congestion_R['peak'] * 100}")
+
 
