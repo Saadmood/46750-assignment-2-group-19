@@ -311,24 +311,45 @@ and save its outputs under `results/`; fix and report the seeds of every scenari
 meaningful messages - the git history is also a record of everyone's contribution. The graders should be able to open
 the code, follow this README, and reproduce every number and figure of the report.
 
-## 6. Question 3 code (stochastic pricing)
-
+## 6. Question 3 - stochastic pricing (risk-neutral part)
+ 
+### 6.1 Files
+ 
 | File | What it does |
 |---|---|
-| `src/member_model.py` | One member's LP for any import/export prices (`add_member` writes its feasible set into a Gurobi model). `solve_alone` = model R, `solve_individual_contract` = model I, `solve_at_internal_price` = best response to posted prices. Battery ends the day at its initial charge (as Q1). Identical costs to `q1_model.py` for R and I, member by member. |
-| `src/pricing.py` | `PricingModel`: DP **and** SDP in one class. DP = one scenario (theta = 1), SDP^E = N scenarios with one price vector. Lower levels by KKT + big-M, payments linearised by strong duality, exact metering when budget balance is imposed. Switches: `require_bb`, `require_ir`, `outside` (I/R), `mode` (expectation / every_scenario), `soft_ir`, `start_x` (warm start). `validate()` re-solves every member at the posted prices. |
-| `src/q3_scenarios.py` | Scenario sets (provided module, unchanged), saved with seeds; `members_for_scenario` rebuilds the members of a scenario. |
-| `src/q3_evaluation.py` | Evaluation protocol: fixed prices, members re-optimised in every scenario, community settled (DSO cost, penalty, payments, budget surplus, welfare, IR gain vs I or R). Tie-break `optimistic` (= DP/SDP anticipation) or `independent`. |
-| `q3_run.py` | One command per experiment (see its docstring). |
-| `Q2_REVIEW.md` | Issues found in `models_q2.py` and how `pricing.py` corrects them. |
-
-Seeds: in-sample `seed = 1` (50 joint scenarios, nested subsets), out-of-sample `seed = 1001` (100). Day d1, profile uncertain,
-[0.8, 1.2], mean 1, kappa 2, aligned merging. Files in `results/q3/scenarios/`.
-
+| `src/member_model.py` | One member's LP at given import/export prices (`add_member` writes its feasible set into a Gurobi model). `solve_alone` = model R, `solve_individual_contract` = model I (outside options of the IR constraint), `solve_at_internal_price` = best response to posted prices. The battery ends the day at its initial charge, as in Q1. Same costs as `q1_model.py` for R and I, member by member. |
+| `src/q3_scenarios.py` | Scenario sets drawn with the provided `scenario_generation.py` (rules of the uncertainty file, unchanged), saved with their seeds under `results/q3/scenarios/`; `first_n` gives the nested in-sample subsets; `expected_scenario` is the deterministic baseline (theta = 1); `members_for_scenario` rebuilds the members as a scenario sees them; `check_scenarios` runs the scenario checks. |
+| `src/pricing.py` | `PricingModel`: the deterministic baseline DP **and** the stochastic models in one class. DP = the expected scenario; SDP^E = N in-sample scenarios with one price vector and scenario-indexed lower levels, meter variables and payments. Lower levels by KKT + big-M, payments linearised by strong duality, exact metering (binaries) when budget balance is imposed. Switches: `require_bb`, `require_ir`, `outside` (I or R), `mode` (`expectation` = SDP^E, or `every_scenario`), `soft_ir`, `start_x`. With `start_x`, a **complete MIP start** is built (members' responses, duals and binaries at the start prices, then the prices adjusted with the binaries fixed). `validate()` re-solves every member at the posted prices. |
+| `src/q3_evaluation.py` | Evaluation protocol: prices fixed, every member re-optimised in every scenario, ties broken optimistically in two steps (each member's optimal cost V_i, then one community LP over the schedules within V_i + delta), community settled: DSO cost (energy, tariffs, penalty), payments, budget surplus, welfare, IR gain against I or R. |
+| `src/q3_figures.py` | Figures and statistics from the saved results (no solver needed): convergence with N, out-of-sample cost and budget distributions, paired VSS test, IR by member, model size and solve time. |
+| `q3_run.py` | One command per experiment (below). |
+ 
+### 6.2 Scenarios and seeds
+ 
+Day d1, uncertain quantity: the reference profile (rho_t^theta, one theta per member), theta ~ scaled Beta on [0.8, 1.2],
+mean 1, kappa 2 (uniform), aligned merging; disutility slope not uncertain. In-sample: seed 1, 50 joint scenarios, the first N
+used (nested sets, N = 1, 2, 3, 5, 10). Out-of-sample: seed 1001, 100 joint scenarios, common to every model.
+Files: `results/q3/scenarios/base_d1_in_sample.json`, `base_d1_out_of_sample.json`; checks in `checks.json`.
+ 
+### 6.3 Reproducing the results
+ 
+Settings of the reported runs: variant `bb_ir` (budget balance and IR against I, both in expectation), MIP gap 0.5 %.
+`results/` is git-ignored, but `results/q3/` is committed (`git add -f`) since the scenarios are part of the deliverable.
+ 
 ```bash
-python q3_run.py scenarios
-python q3_run.py dp --variant cap          # check: objective 372.162 = model C
-python q3_run.py dp --variant bb_ir        # Q2 requirements; add --soft-ir if infeasible
-python q3_run.py compare --variant bb_ir --ns 5,10     # DP vs SDP^E: in/out-of-sample, VSS
-python q3_run.py nstudy  --variant bb_ir --ns 1,2,5,10,20
+python q3_run.py scenarios                      # draw and save the scenario sets (seeds 1 and 1001)
+python q3_run.py check                          # scenario checks: theta bounds and mean, daily minimum, indices
+python q3_run.py dp --variant cap --mip-gap 1e-4    # validation: 372.162 = model C (Q1) = DP^cap (Q2)
+python q3_run.py dp --variant bb  --mip-gap 1e-4    # validation: 372.199 = DP^BB (Q2)
+python q3_run.py dp --variant bb_ir --mip-gap 1e-4  # validation: 373.782 = DP^BB+IR (Q2); also the deterministic baseline
+python q3_run.py sdp --variant bb_ir --n 5  --time-limit 1800    # SDP^E(5)   (~15 min)
+python q3_run.py sdp --variant bb_ir --n 10 --time-limit 3600    # SDP^E(10)  (time limit, gap 0.6 %)
+python q3_run.py nstudy  --variant bb_ir --ns 1,2,3,5,10 --time-limit 900 --reuse   # study over N
+python q3_run.py compare --variant bb_ir --ns 5,10 --reuse                          # DP vs SDP^E, in/out of sample
+python -m src.q3_figures                        # figures and tables -> results/q3/figures/
 ```
+ 
+Outputs: `results/q3/prices/*.json` (prices, objective, best bound, gap, solve time, size, validation),
+`results/q3/compare/bb_ir/` (comparison table, out-of-sample distributions, IR by member),
+`results/q3/nstudy/bb_ir/nstudy.csv`, `results/q3/figures/`. `--reuse` loads saved prices instead of re-solving;
+`python q3_run.py evaluate --prices <file.json>` evaluates any price vector `{"x": [24 values]}` with the same protocol.

@@ -132,6 +132,15 @@ def cmd_scenarios(args):
     print("saved under", q3s.SCEN_DIR)
 
 
+def cmd_check(args):
+    """Scenario checks (Table 12, validation) on the saved sets, written to results/q3/scenarios/checks.json."""
+    com = load_community(args.community, day=args.day)
+    out = {k: q3s.check_scenarios(com, v) for k, v in q3s.standard_sets(com).items()}
+    for k, r in out.items():
+        print(k, r)
+    (q3s.SCEN_DIR / "checks.json").write_text(json.dumps(out, indent=1))
+
+
 def cmd_dp(args):
     com = load_community(args.community, day=args.day)
     solve_pricing(com, [q3s.expected_scenario(com)], f"DP_{args.variant}", args)
@@ -218,7 +227,7 @@ def cmd_evaluate(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["scenarios", "dp", "sdp", "compare", "nstudy", "evaluate"])
+    ap.add_argument("command", choices=["scenarios", "check", "dp", "sdp", "compare", "nstudy", "evaluate"])
     ap.add_argument("--community", default="base")
     ap.add_argument("--day", default="d1")
     ap.add_argument("--variant", default="bb_ir", choices=list(VARIANTS))
@@ -240,7 +249,7 @@ def main():
                     help="seconds of Gurobi's NoRel heuristic before branch-and-bound (finds feasible points when none is found)")
     ap.add_argument("--mip-focus", type=int, default=0, help="Gurobi MIPFocus (1 = good feasible solutions fast)")
     args = ap.parse_args()
-    {"scenarios": cmd_scenarios, "dp": cmd_dp, "sdp": cmd_sdp, "compare": cmd_compare, "nstudy": cmd_nstudy,
+    {"scenarios": cmd_scenarios, "check": cmd_check, "dp": cmd_dp, "sdp": cmd_sdp, "compare": cmd_compare, "nstudy": cmd_nstudy,
      "evaluate": cmd_evaluate}[args.command](args)
 
 

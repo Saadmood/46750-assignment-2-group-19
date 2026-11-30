@@ -146,3 +146,24 @@ def theta_table(scenarios: list[dict], quantity: str = "profile") -> np.ndarray:
     """(n_scenarios x n_members) array of the theta values of one quantity (for plots and checks)."""
     ids = list(scenarios[0]["theta"][quantity])
     return np.array([[s["theta"][quantity][cid] for cid in ids] for s in scenarios])
+
+
+def check_scenarios(com: dl.CommunityData, scenarios: list[dict], lo=0.8, hi=1.2, tol=1e-9) -> dict:
+    """The scenario checks of Table 12 (validation): every theta inside [lo, hi]; the sample mean of theta;
+    every scenario's daily minimum equal to its daily reference energy; the reference equal to the base profile scaled
+    by rho^theta; and the merging indices recovering the draws (aligned merging: scenario s takes draw s)."""
+    base = {m.consumer_id: np.asarray(m.reference_load, float) for m in com.members}
+    th = theta_table(scenarios)
+    worst_min, worst_ref, bad_index = 0.0, 0.0, 0
+    for k, sc in enumerate(scenarios):
+        for m in members_for_scenario(com, sc):
+            ref = np.asarray(m.reference_load, float)
+            worst_min = max(worst_min, abs(m.min_daily_energy_kWh - ref.sum()))
+            cap = m.load_max_kWh
+            expected = cap * (base[m.consumer_id] / cap) ** sc["theta"]["profile"][m.consumer_id]
+            worst_ref = max(worst_ref, float(np.max(np.abs(ref - expected))))
+        bad_index += sum(1 for (q, _), v in sc["index"].items() if q == "profile" and v != k)
+    return dict(n=len(scenarios), theta_min=float(th.min()), theta_max=float(th.max()),
+                theta_inside_bounds=bool(th.min() >= lo - tol and th.max() <= hi + tol), theta_mean=float(th.mean()),
+                worst_daily_min_minus_reference_energy=worst_min, worst_reference_vs_rho_power_theta=worst_ref,
+                index_mismatches=bad_index)
