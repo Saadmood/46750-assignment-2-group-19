@@ -6,6 +6,7 @@ gurobipy>=11.0          # optimisation solver interface (bilevel/single-level MI
 numpy>=1.26
 pandas>=2.1
 matplotlib>=3.8
+scipy>=1.11             # statistics of the Q3 figures (paired test of the VSS)
 
 # Optional: notebooks
 jupyterlab>=4.2
