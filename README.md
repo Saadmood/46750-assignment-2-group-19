@@ -1,5 +1,6 @@
 # 46750 - Assignment 2: An Energy Community as a Flexibility Provider
 
+
 Starter package for **Group Assignment 2** of *46750 - Optimization in Modern Power Systems* (DTU).
 It contains the input data of every question (in `data/`), the Assignment 1 data loader extended to a
 community and the scenario-generation module of Question 3 (in `src/`), and the instructions below.
