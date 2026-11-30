@@ -341,7 +341,7 @@ python q3_run.py scenarios                      # draw and save the scenario set
 python q3_run.py check                          # scenario checks: theta bounds and mean, daily minimum, indices
 python q3_run.py dp --variant cap --mip-gap 1e-4    # validation: 372.162 = model C (Q1) = DP^cap (Q2)
 python q3_run.py dp --variant bb  --mip-gap 1e-4    # validation: 372.199 = DP^BB (Q2)
-python q3_run.py dp --variant bb_ir --mip-gap 1e-4  # validation: 373.782 = DP^BB+IR (Q2); also the deterministic baseline
+python q3_run.py dp --variant bb_ir                 # deterministic baseline used in the comparison: 373.80 (gap 0.4 %; Q2 model: 373.782 at gap 0.01 %)
 python q3_run.py sdp --variant bb_ir --n 5  --time-limit 1800    # SDP^E(5)   (~15 min)
 python q3_run.py sdp --variant bb_ir --n 10 --time-limit 3600    # SDP^E(10)  (time limit, gap 0.6 %)
 python q3_run.py nstudy  --variant bb_ir --ns 1,2,3,5,10 --time-limit 900 --reuse   # study over N
