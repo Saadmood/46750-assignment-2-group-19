@@ -32,15 +32,25 @@ from src import q3_evaluation as ev
 from src import pricing as pr
 
 OUT = Path(__file__).resolve().parent / "results" / "q3"
-VARIANTS = {"cap": dict(), "bb": dict(require_bb=True), "bb_ir": dict(require_bb=True, require_ir=True)}
+VARIANTS = {"cap": dict(), "bb": dict(require_bb=True), "bb_ir": dict(require_bb=True, require_ir=True),
+            "bb_ir_ge": dict(require_bb=True, bb_sense="ge", require_ir=True)}   # no deficit in expectation instead of exact balance
 
 
 # ---------------------------------------------------------------------------------------------- helpers
 def model_kwargs(args):
     kw = dict(VARIANTS[args.variant])
     kw.update(outside=args.outside, soft_ir=args.soft_ir, time_limit=args.time_limit, mip_gap=args.mip_gap,
-              mode=args.mode, verbose=args.verbose, complementarity="sos1" if args.sos else "bigM", mip_focus=args.mip_focus)
+              mode=args.mode, verbose=args.verbose, complementarity="sos1" if args.sos else "bigM", mip_focus=args.mip_focus,
+              norel_time=args.norel)
     return kw
+
+
+def best_bound(md):
+    """Gurobi's best bound (also reported when no incumbent was found: the run is then unresolved, not infeasible)."""
+    try:
+        return float(md.ObjBound)
+    except Exception:
+        return None
 
 
 def solve_pricing(com, scenarios, name, args, start_x=None):
@@ -52,11 +62,14 @@ def solve_pricing(com, scenarios, name, args, start_x=None):
         if np.all(np.isfinite(saved["x"])):
             print(f"{name}: reused {path.name} ({saved['status']}, objective {saved['objective']:.3f}, gap {saved['mip_gap']:.4f})")
             return saved
+    if start_x is None and name.startswith("SDPE_"):
+        start_x = warm_start(com, name, args)
     mdl = pr.PricingModel(com, scenarios, start_x=start_x, **model_kwargs(args)).build()
     res = mdl.solve()
     out = dict(model=name, variant=args.variant, outside=args.outside, mode=args.mode, soft_ir=args.soft_ir,
                n_scenarios=len(scenarios), status=res.status, objective=res.objective, mip_gap=res.mip_gap,
-               runtime_s=res.runtime, size=res.size, x=res.x.tolist())
+               runtime_s=res.runtime, size=res.size, x=res.x.tolist(), complete_start=mdl.start_info,
+               best_bound=best_bound(mdl.md))
     if res.status in ("optimal", "time limit (feasible)"):
         val = pr.validate(com, mdl, res)
         out["validation"] = {k: v for k, v in val.items() if k != "dual_bigM_binding"}
@@ -68,9 +81,33 @@ def solve_pricing(com, scenarios, name, args, start_x=None):
             expected_exceedance=float(w @ [s["exceedance"].sum() for s in a]))
     (OUT / "prices").mkdir(parents=True, exist_ok=True)
     (OUT / "prices" / f"{name}.json").write_text(json.dumps(out, indent=1, default=float))
-    print(f"{name}: {res.status}, objective {res.objective:.3f}, gap {res.mip_gap:.4f}, {res.runtime:.1f} s, "
+    print(f"{name}: {res.status}, objective {res.objective:.3f}, best bound {out['best_bound']}, gap {res.mip_gap:.4f}, {res.runtime:.1f} s, "
           f"{res.size['binaries']} binaries" + (f", validation {out['validation']}" if "validation" in out else ""))
     return out
+
+
+def warm_start(com, name, args):
+    """Starting prices for SDP^E(N): the saved SDP^E with the largest N' < N of the same variant, otherwise DP's prices
+    (DP is solved first if it was never saved). Without a start Gurobi may not even find a feasible point in hours."""
+    prefix, n = name.rsplit("_N", 1)
+    best = None
+    for f in (OUT / "prices").glob(f"{prefix}_N*.json"):
+        try:
+            k, d = int(f.stem.rsplit("_N", 1)[1]), json.loads(f.read_text())
+        except (ValueError, json.JSONDecodeError):
+            continue
+        if k < int(n) and np.all(np.isfinite(d["x"])) and (best is None or k > best[0]):
+            best = (k, d["x"])
+    if best is not None:
+        print(f"{name}: warm start from {prefix}_N{best[0]}")
+        return best[1]
+    dp = OUT / "prices" / f"DP_{args.variant}.json"
+    d = json.loads(dp.read_text()) if dp.exists() else None
+    if d is None or not np.all(np.isfinite(d["x"])):
+        print(f"{name}: solving DP_{args.variant} first for the warm start")
+        d = solve_pricing(com, [q3s.expected_scenario(com)], f"DP_{args.variant}", args)
+    print(f"{name}: warm start from DP_{args.variant}")
+    return d["x"]
 
 
 def evaluate_prices(com, x, name, sets, args, n_in):
@@ -199,6 +236,8 @@ def main():
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--reuse", action="store_true", help="compare/nstudy: load prices already saved instead of re-solving")
     ap.add_argument("--sos", action="store_true", help="SOS1 complementarity instead of big-M")
+    ap.add_argument("--norel", type=float, default=0.0,
+                    help="seconds of Gurobi's NoRel heuristic before branch-and-bound (finds feasible points when none is found)")
     ap.add_argument("--mip-focus", type=int, default=0, help="Gurobi MIPFocus (1 = good feasible solutions fast)")
     args = ap.parse_args()
     {"scenarios": cmd_scenarios, "dp": cmd_dp, "sdp": cmd_sdp, "compare": cmd_compare, "nstudy": cmd_nstudy,

@@ -1,0 +1,58 @@
+{
+ "model": "DP_bb",
+ "variant": "bb",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 1,
+ "status": "time limit (feasible)",
+ "objective": 372.1987958448756,
+ "mip_gap": 9.769341437135295e-05,
+ "runtime_s": 55.658058881759644,
+ "size": {
+  "variables": 7280,
+  "binaries": 2672,
+  "constraints": 7297,
+  "complementarities": 2624,
+  "scenarios": 1,
+  "members": 16,
+  "build_time": 0.05877089500427246
+ },
+ "x": [
+  1.4100000000002915,
+  1.41000000000007,
+  1.4100000000000614,
+  1.4100000000002448,
+  1.4100000000001756,
+  1.410000000000022,
+  1.4100000000000645,
+  1.4100000000000112,
+  1.910000000000069,
+  3.4100000000002315,
+  3.4100000000002906,
+  5.410000000000051,
+  3.4100000000002315,
+  3.4100000000002315,
+  2.4100000000003616,
+  1.9100000000000716,
+  1.910000000000061,
+  1.4100000000000148,
+  1.910000000000056,
+  15.0,
+  3.9613157433101884,
+  1.9100000000000712,
+  1.4100000000000303,
+  1.410000000000308
+ ],
+ "validation": {
+  "members_checked": 16,
+  "worst_cost_gap_vs_true_best_response": 2.675193400136777e-12,
+  "anticipated_responses_optimal": true,
+  "n_dual_bigM_binding": 0
+ },
+ "in_sample_anticipated": {
+  "expected_welfare": -372.1987958448756,
+  "expected_surplus": 1.6257217794191092e-11,
+  "expected_exceedance": 0.0
+ }
+}

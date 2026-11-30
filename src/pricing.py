@@ -92,7 +92,14 @@ class PricingModel:
     def __init__(self, com: CommunityData, scenarios: list[dict], *, require_bb=False, bb_sense="eq", require_ir=False,
                  outside="R", mode="expectation", soft_ir=False, ir_penalty=1000.0, price_lb=0.0, price_ub=15.0,
                  big_m_dual=60.0, time_limit=600.0, mip_gap=0.005, threads=0, verbose=False, start_x=None,
-                 complementarity="bigM", mip_focus=0):
+                 complementarity="bigM", mip_focus=0, norel_time=0.0, full_start=True,
+                 relax_requirements=False):
+        self._kwargs = dict(require_bb=require_bb, bb_sense=bb_sense, require_ir=require_ir, outside=outside, mode=mode,
+                            soft_ir=soft_ir, ir_penalty=ir_penalty, price_lb=price_lb, price_ub=price_ub,
+                            big_m_dual=big_m_dual, threads=threads, complementarity=complementarity)
+        self.full_start = full_start             # complete MIP start (all primal, dual and complementarity values), see _complete_start
+        self.relax_requirements = relax_requirements   # internal: BB and IR as penalised soft constraints (phase 1 of the complete start)
+        self.start_info = None
         self.com, self.scenarios = com, scenarios
         self.require_bb, self.bb_sense, self.require_ir, self.outside = require_bb, bb_sense, require_ir, outside
         self.mode, self.soft_ir, self.ir_penalty = mode, soft_ir, ir_penalty
@@ -100,6 +107,7 @@ class PricingModel:
         self.time_limit, self.mip_gap, self.threads, self.verbose = time_limit, mip_gap, threads, verbose
         self.start_x = start_x     # optional warm start of the prices (e.g. DP's prices for SDP); Gurobi completes the rest
         self.complementarity = complementarity   # "bigM" (one binary per pair) or "sos1" (Gurobi SOS1 constraints, no M)
+        self.norel_time = norel_time             # Gurobi NoRelHeurTime: heuristic search for feasible points (seconds)
         self.mip_focus = mip_focus               # Gurobi MIPFocus: 1 = find good feasible solutions quickly
         self.T = list(range(len(com.energy_price)))
         self.members_s = [q3s.members_for_scenario(com, s) for s in scenarios]
@@ -222,6 +230,8 @@ class PricingModel:
             md.setParam("Threads", self.threads)
         if self.mip_focus:
             md.setParam("MIPFocus", self.mip_focus)
+        if self.norel_time:
+            md.setParam("NoRelHeurTime", self.norel_time)
         T, c = self.T, self.com.contract
         p = np.asarray(self.com.energy_price, float)
         a = (1 - c.tariff_discount_ratio) * self.com.import_tariff
@@ -258,9 +268,9 @@ class PricingModel:
             exp_obj += pi * (dso + local)
             surplus = payments - dso
             exp_surplus += pi * surplus
-            if self.require_bb and self.mode == "every_scenario":
+            if self.require_bb and self.mode == "every_scenario" and not self.relax_requirements:
                 md.addConstr(surplus == 0 if self.bb_sense == "eq" else surplus >= 0, name=f"BB.s{s}")
-            if self.require_ir:
+            if self.require_ir and not (self.relax_requirements and self.mode == "every_scenario"):
                 for i, v in ll.items():
                     gap = v["cost"] - self.alone[s][i]
                     if self.mode == "every_scenario":
@@ -269,14 +279,16 @@ class PricingModel:
                         ir_terms[i] += pi * gap
             self.lower.append(ll)
             self.meter.append(dict(P_imp=Pi, P_exp=Pe, e=e, dso=dso, local=local, payments=payments))
-        if self.require_bb and self.mode == "expectation":
+        if self.require_bb and self.mode == "expectation" and not self.relax_requirements:
             md.addConstr(exp_surplus == 0 if self.bb_sense == "eq" else exp_surplus >= 0, name="BB")
-        if self.require_ir and self.mode == "expectation":
+        self._exp_surplus, self._ir_terms = exp_surplus, ir_terms   # kept for the complete start (phase 1b)
+        if self.require_ir and self.mode == "expectation" and not self.relax_requirements:
             for i, gap in ir_terms.items():
                 self._ir(gap, i)
         self.ir_slacks = getattr(self, "ir_slacks", [])
         pen = self.ir_penalty * gp.quicksum(self.ir_slacks) if self.soft_ir else 0.0
         md.setObjective(exp_obj + pen, GRB.MINIMIZE)
+        self._obj_parts = (exp_obj, pen)
         self.build_time = time.time() - t0
         return self
 
@@ -290,11 +302,91 @@ class PricingModel:
         else:
             self.md.addConstr(gap <= 0, name=f"IR.{name}")
 
+    def _complete_start(self):
+        """Complete MIP start from the start prices, instead of the prices alone (Gurobi rarely completes 13,000+ binaries).
+        Phase 1: fix x to start_x; (a) solve for the members' (optimistic) best responses in every scenario, with their
+                 duals and complementarity binaries; (b) from there, with BB and IR as penalised soft constraints, pick
+                 among indifferent responses the ones closest to meeting BB and IR.
+        Phase 2: fix all binaries (the members' active sets) to their phase-1 values, restore BB and IR, and solve what is
+                 left (an LP in the prices, primal and dual variables): the prices may move as long as no member changes
+                 its active set. If feasible, this is a feasible incumbent of the full model.
+        The phase-2 values (or else the phase-1 values, which Gurobi then tries to repair) are passed as the start."""
+        t0, md = time.time(), self.md
+        md.update()            # Gurobi's lazy updates: without this, getVars() does not yet list the variables just added
+        kw = dict(self._kwargs, relax_requirements=True, soft_ir=False, time_limit=max(60.0, min(300.0, self.time_limit / 6)),
+                  mip_gap=1e-4, verbose=False, full_start=False)
+        aux = PricingModel(self.com, self.scenarios, **kw)
+        aux.members_s, aux.alone = self.members_s, self.alone
+        aux.build()
+        aux.md.update()
+        for v, x0 in zip(aux.x, self.start_x):
+            v.LB = v.UB = float(min(max(x0, self.price_lb), self.price_ub))
+        print("complete start, phase 1: members' responses at the start prices ...", flush=True)
+        a = aux.md
+        a.optimize()                                   # 1a: the members' optimistic best responses, requirements ignored
+        info = dict(phase1_found=a.SolCount > 0, phase2_feasible=False)
+        if a.SolCount and (self.require_bb or self.require_ir) and self.mode == "expectation":
+            vals_a = {v.VarName: v.X for v in a.getVars()}   # 1b: among them, the ones closest to BB and IR
+            sl = []
+            if self.require_bb:
+                sp, sn = a.addVar(lb=0.0, name="bb_slack_pos"), a.addVar(lb=0.0, name="bb_slack_neg")
+                a.addConstr(aux._exp_surplus == sp - sn, name="BB_soft"); sl += [sp, sn]
+            if self.require_ir:
+                for i, gap in aux._ir_terms.items():
+                    v = a.addVar(lb=0.0, name=f"ir_soft.{i}"); a.addConstr(gap <= v, name=f"IR_soft.{i}"); sl.append(v)
+            a.setObjective(aux._obj_parts[0] + self.ir_penalty * gp.quicksum(sl), GRB.MINIMIZE)
+            a.update()
+            for v in a.getVars():
+                if v.VarName in vals_a:
+                    v.Start = vals_a[v.VarName]
+            a.optimize()
+            if a.SolCount:
+                info["phase1_violation"] = float(sum(v.X for v in sl))
+            else:
+                a = None
+            if a is None:                                # 1b failed: keep the plain best responses of 1a
+                vals = vals_a
+        if a is not None and a.SolCount:
+            vals = {v.VarName: v.X for v in a.getVars()}
+        if not info["phase1_found"]:
+            self.start_info = dict(info, seconds=time.time() - t0)
+            print("complete start: phase 1 found no member responses at the start prices; prices-only start kept")
+            return
+        aux.md.dispose() if hasattr(aux.md, "dispose") else None
+        bins = [v for v in md.getVars() if v.VType == GRB.BINARY]
+        if not bins:
+            print("complete start: no binary variables found in the model; prices-only start kept")
+            return
+        print(f"complete start, phase 2: {len(bins)} binaries fixed, prices free, BB and IR imposed ...", flush=True)
+        tl = md.Params.TimeLimit
+        for v in bins:
+            v.LB = v.UB = float(round(vals[v.VarName]))
+        md.Params.TimeLimit = max(60.0, min(300.0, self.time_limit / 6))
+        md.optimize()
+        if md.SolCount > 0:
+            vals = {v.VarName: v.X for v in md.getVars()}
+            info["phase2_feasible"] = True
+            info["phase2_objective"] = float(md.ObjVal)
+        for v in bins:
+            v.LB, v.UB = 0.0, 1.0
+        md.Params.TimeLimit = max(1.0, tl - (time.time() - t0))
+        if hasattr(md, "reset"):
+            md.reset()
+        for v in md.getVars():
+            if v.VarName in vals:
+                v.Start = vals[v.VarName]
+        self.start_info = dict(info, seconds=time.time() - t0)
+        print("complete start:", "feasible incumbent, objective %.3f" % info["phase2_objective"] if info["phase2_feasible"]
+              else "phase 2 infeasible with the start's active sets; phase-1 values passed for Gurobi to repair",
+              f"({self.start_info['seconds']:.0f} s)")
+
     # ------------------------------------------------------------------------------------------ solve and read
     def solve(self) -> PricingResult:
         if self.md is None:
             self.build()
         md = self.md
+        if self.start_x is not None and self.full_start and (self.require_bb or self.require_ir):
+            self._complete_start()
         md.optimize()
         size = dict(variables=md.NumVars, binaries=md.NumBinVars, constraints=md.NumConstrs, complementarities=self.n_comp,
                     scenarios=len(self.scenarios), members=len(self.members_s[0]), build_time=self.build_time)
@@ -314,7 +406,8 @@ class PricingModel:
                 q={i: arr(v["q"]) for i, v in ll.items()}, member_cost={i: val(v["cost"]) for i, v in ll.items()},
                 alone=self.alone[s] if self.alone else None))
         gap = md.MIPGap if md.NumBinVars else 0.0
-        return PricingResult(status, x, float(md.ObjVal), float(gap), float(md.Runtime), size, ant)
+        runtime = float(md.Runtime) + (self.start_info["seconds"] if self.start_info else 0.0)   # start phases included
+        return PricingResult(status, x, float(md.ObjVal), float(gap), runtime, size, ant)
 
 
 # ---------------------------------------------------------------------------------------------- validation
