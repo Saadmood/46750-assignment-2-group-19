@@ -99,9 +99,7 @@ def solve_community(com):
         Load, PV, Deviation, Charge, Discharge, SOC = (add_appliances(model, member, T))
         # Each id has the position of hour, with each out having the value of the net consumption
         Net[i] = {t: Load[t] - PV[t] + Charge[t] - Discharge[t] for t in T}
-        Local_cost[i] = gp.quicksum(
-            member.linear_disutility * Deviation[t]
-            + member.pv_marginal_cost * PV[t]
+        Local_cost[i] = gp.quicksum(member.linear_disutility * Deviation[t] + member.pv_marginal_cost * PV[t]
             for t in T) # The disutility is added with the price of PV
         Appliances[i] = {
             "load": Load,
@@ -115,17 +113,11 @@ def solve_community(com):
     Exceedance = model.addVars(T, lb=0, name="Exceedance")
     Balance = {} # The balance constraint where import - export has to be equal to the net consumption 
     for t in T:
-        Balance[t] = model.addConstr(
-            Import[t] - Export[t]
-            == gp.quicksum(Net[i][t] for i in Net),
-            name=f"Balance_{t}") # Stores the balance constraint so its dual value can be obtained after optimization
-        model.addConstr(
-            Exceedance[t] >= Import[t] - cap[t])
+        Balance[t] = model.addConstr(Import[t] - Export[t] == gp.quicksum(Net[i][t] for i in Net), name=f"Balance_{t}") # Stores the balance constraint so its dual value can be obtained after optimization
+        model.addConstr(Exceedance[t] >= Import[t] - cap[t])
     # Total external electricity cost at the shared meter, including tariffs, export and penalties
     Meter_cost = gp.quicksum(
-    (com.energy_price[t] + a) * Import[t]
-    - (com.energy_price[t] - b) * Export[t]
-    + (alpha - a) * Exceedance[t]
+    (com.energy_price[t] + a) * Import[t] - (com.energy_price[t] - b) * Export[t] + (alpha - a) * Exceedance[t]
     for t in T)
 
     model.setObjective(gp.quicksum(Local_cost.values()) + Meter_cost, GRB.MINIMIZE)
@@ -288,7 +280,7 @@ def congestion_metrics(aggregate, cap):
     max_exceedance = np.max(exceedance)
     total_exceedance = np.sum(exceedance)
 
-    congested_hours = np.sum(exceedance > 1e-6)
+    congested_hours = np.sum(exceedance > 1e-4)
 
     return {
         "peak": peak,
