@@ -10,3 +10,4 @@ matplotlib>=3.8
 # Optional: notebooks
 jupyterlab>=4.2
 ipykernel>=6.29
+scipy>=1.11             # statistics of the Q3 figures (paired test of the VSS)
