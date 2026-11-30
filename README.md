@@ -309,3 +309,25 @@ As in Assignment 1: keep data loading, model building, solving and plotting sepa
 and save its outputs under `results/`; fix and report the seeds of every scenario set; and commit regularly with
 meaningful messages - the git history is also a record of everyone's contribution. The graders should be able to open
 the code, follow this README, and reproduce every number and figure of the report.
+
+## 6. Question 3 code (stochastic pricing)
+
+| File | What it does |
+|---|---|
+| `src/member_model.py` | One member's LP for any import/export prices (`add_member` writes its feasible set into a Gurobi model). `solve_alone` = model R, `solve_individual_contract` = model I, `solve_at_internal_price` = best response to posted prices. Battery ends the day at its initial charge (as Q1). Identical costs to `q1_model.py` for R and I, member by member. |
+| `src/pricing.py` | `PricingModel`: DP **and** SDP in one class. DP = one scenario (theta = 1), SDP^E = N scenarios with one price vector. Lower levels by KKT + big-M, payments linearised by strong duality, exact metering when budget balance is imposed. Switches: `require_bb`, `require_ir`, `outside` (I/R), `mode` (expectation / every_scenario), `soft_ir`, `start_x` (warm start). `validate()` re-solves every member at the posted prices. |
+| `src/q3_scenarios.py` | Scenario sets (provided module, unchanged), saved with seeds; `members_for_scenario` rebuilds the members of a scenario. |
+| `src/q3_evaluation.py` | Evaluation protocol: fixed prices, members re-optimised in every scenario, community settled (DSO cost, penalty, payments, budget surplus, welfare, IR gain vs I or R). Tie-break `optimistic` (= DP/SDP anticipation) or `independent`. |
+| `q3_run.py` | One command per experiment (see its docstring). |
+| `Q2_REVIEW.md` | Issues found in `models_q2.py` and how `pricing.py` corrects them. |
+
+Seeds: in-sample `seed = 1` (50 joint scenarios, nested subsets), out-of-sample `seed = 1001` (100). Day d1, profile uncertain,
+[0.8, 1.2], mean 1, kappa 2, aligned merging. Files in `results/q3/scenarios/`.
+
+```bash
+python q3_run.py scenarios
+python q3_run.py dp --variant cap          # check: objective 372.162 = model C
+python q3_run.py dp --variant bb_ir        # Q2 requirements; add --soft-ir if infeasible
+python q3_run.py compare --variant bb_ir --ns 5,10     # DP vs SDP^E: in/out-of-sample, VSS
+python q3_run.py nstudy  --variant bb_ir --ns 1,2,5,10,20
+```
