@@ -41,7 +41,7 @@ plt.rcParams.update({
 
 def save(fig, name):
     FIG.mkdir(parents=True, exist_ok=True)
-    for ext in ("pdf", "png"):
+    for ext in ("pdf",):
         fig.savefig(FIG / f"{name}.{ext}")
     plt.close(fig)
     print("  wrote", FIG / f"{name}.pdf")
