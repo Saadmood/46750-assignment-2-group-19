@@ -1,0 +1,63 @@
+{
+ "model": "CC_bb_ir_N5_eps0.2",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 5,
+ "status": "time limit, no solution",
+ "objective": NaN,
+ "mip_gap": NaN,
+ "runtime_s": 1795.3199999332428,
+ "size": {
+  "variables": 36309,
+  "binaries": 13365,
+  "constraints": 36498,
+  "complementarities": 13120,
+  "scenarios": 5,
+  "members": 16,
+  "build_time": 1.8065791130065918
+ },
+ "x": [
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN
+ ],
+ "complete_start": {
+  "phase1_found": true,
+  "phase2_feasible": false,
+  "phase1_violation": 0.0,
+  "seconds": 5.16338586807251
+ },
+ "best_bound": 370.130852530926,
+ "risk_params": {
+  "mode": "chance",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.2,
+  "cc_scope": "joint",
+  "delta": 0.0
+ },
+ "in_sample_risk": {}
+}

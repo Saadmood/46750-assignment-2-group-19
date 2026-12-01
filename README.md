@@ -353,3 +353,40 @@ Outputs: `results/q3/prices/*.json` (prices, objective, best bound, gap, solve t
 `results/q3/compare/bb_ir/` (comparison table, out-of-sample distributions, IR by member),
 `results/q3/nstudy/bb_ir/nstudy.csv`, `results/q3/figures/`. `--reuse` loads saved prices instead of re-solving;
 `python q3_run.py evaluate --prices <file.json>` evaluates any price vector `{"x": [24 values]}` with the same protocol.
+## 7. Question 3 - risk management (risk-aware stochastic pricing)
+
+### 7.1 Models
+
+The risk-aware models are switches of the same `PricingModel` (`src/pricing.py`), on the same scenario sets, warm-started
+from SDP^E(N). Z_s = community cost in scenario s (DSO cost + disutility + PV cost); a *violation* in scenario s = the
+manager in deficit OR at least one member worse off than in its outside option.
+
+| Model | Switch | What it protects against | Parameter | Extra size |
+|---|---|---|---|---|
+| SDP^E (base) | `mode="expectation"` | - (BB and IR in expectation) | - | - |
+| SDP^CVaR | `risk_weight=w` | the tail of the cost: min (1-w) E[Z] + w CVaR_alpha[Z] (Rockafellar-Uryasev) | w in [0, 1], `cvar_alpha` | N + 1 continuous |
+| SDP^CC | `mode="chance"` | the **frequency** of violations: no deficit and IR for every member in >= 1 - eps of the scenarios (Gurobi indicator constraints), on top of the expectation | eps; `cc_scope` joint / individual | N binaries (joint), 17 N (individual) |
+| SDP^CVaR-c | `mode="cvar_ir"` | the **magnitude** of violations: CVaR_{1-eps} of the DKK missing (IR losses + deficit) <= delta | delta (DKK), eps = tail share | about 18 N continuous, no binary |
+| SDP^ES | `mode="every_scenario"` | every in-sample violation (limit case) | - | - |
+
+Limit cases (validated on a 2-member community): w = 0, eps = 1 and a large delta give SDP^E; eps = 0 and delta = 0 give
+SDP^ES; with the expected scenario only, every variant gives DP. The chance constraint is put on budget balance and IR, not
+on the cap: the cap is soft (penalty alpha in the objective), so its risk is already in the CVaR of the cost.
+
+### 7.2 Reproducing the results
+
+```bash
+# sensitivity of each family on its protection parameter (same in/out-of-sample sets as section 6; --reuse keeps DP and SDP^E)
+python q3_run.py risk --family cvar    --values 0.25,0.5,0.75,1 --n 10 --time-limit 1800 --reuse
+python q3_run.py risk --family cc      --values 0.3,0.2,0.1,0   --n 10 --time-limit 1800 --reuse
+python q3_run.py risk --family cvar_ir --values 5,2,1,0 --epsilon 0.2 --n 10 --time-limit 1800 --reuse
+# recommendation: penalty alpha x uncertainty kappa (cross design around alpha = 10, kappa = 2; new scenario sets per kappa)
+python q3_run.py recommend --alphas 5,10,20 --kappas 2,8,32 --n 5 --rec-models DP,SDPE,CVaR:0.5,CC:0.2 --time-limit 900 --reuse
+python -m src.q3_risk_figures --variant bb_ir --n 10 --rec-n 5     # figures and tables -> results/q3/figures/q3r_*
+```
+
+Outputs: `results/q3/risk/<variant>_N<N>/sweep_<family>.csv` (one row per model: in-sample targeted and out-of-sample
+achieved E[cost], CVaR90[cost], P(violation), E[shortfall], gap, solve time), `dist_<model>_<sample>.csv` (per scenario),
+`members_<model>.csv` (IR per member); `results/q3/recommend/<variant>_N<N>/grid.csv`; scenario sets for kappa != 2 under
+`results/q3/scenarios/kappa<k>_d1_*.json` (seeds 1 and 1001, as the base sets). In the recommendation runs the price bound
+is raised with alpha (x_t <= p_max + a + alpha + 1) so that it never cuts the useful prices.

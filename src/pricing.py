@@ -44,6 +44,25 @@ Upper level, per scenario s (exact metering: import and export are not both posi
     IR         : "expectation":     sum_s pi_s (D_{i,s} - alone_{i,s}) <= 0  for every member i
                  "every_scenario":  D_{i,s} <= alone_{i,s}  for every i and s
     with alone_{i,s} the member's cost in the chosen outside option (R or I) in scenario s; soft IR adds a penalised slack.
+
+Risk-aware variants (Question 3, risk management) - switches of the SAME class, one at a time:
+    objective   risk_weight w > 0:  min (1 - w) E[Z] + w CVaR_alpha(Z),  Z_s = DSO cost_s + disutility_s + PV cost_s,
+                linearised (Rockafellar-Uryasev):  CVaR = zeta + 1/(1-alpha) sum_s pi_s u_s,  u_s >= Z_s - zeta,  u_s >= 0
+                                                                                              -> SDP^CVaR (w = 0: SDP^E)
+    constraints mode "chance":  the requirements in expectation (as SDP^E) AND, in at least a share 1 - epsilon of the
+                in-sample scenarios, no deficit (surplus_s >= 0) and every member at least as well off as alone:
+                    v_s = 0  =>  surplus_s >= 0  and  D_{i,s} <= alone_{i,s} for all i     (Gurobi indicator constraints)
+                    sum_s pi_s v_s <= epsilon,  v_s binary                                  -> SDP^CC   (joint over members,
+                cc_scope "individual": one v per member for IR and one for BB, each with its own budget epsilon)     hours, BB+IR)
+                epsilon = 1 gives SDP^E, epsilon = 0 gives "every_scenario" (with BB: surplus_s = 0 in every s).
+                mode "cvar_ir": the requirements in expectation AND a bound on the TAIL of the violations (no binary):
+                    V_s = sum_i max(D_{i,s} - alone_{i,s}, 0) + max(-surplus_s, 0)          (DKK missing in scenario s)
+                    CVaR_{1-epsilon}(V) = zeta' + 1/epsilon sum_s pi_s u'_s <= delta,  u'_s >= V_s - zeta', u'_s >= 0
+                                                                                              -> SDP^CVaR-c
+                delta = 0 forces V_s = 0 in every scenario; a large delta gives SDP^E.
+                mode "penalty": the requirements in expectation AND rho x E[V] added to the objective (soft protection,
+                always feasible from the SDP^E start)                                        -> SDP^pen   (rho = 0: SDP^E)
+                cc_targets "ir": the chance constraint covers IR only (BB stays in expectation); "bb": BB only.
 """
 from __future__ import annotations
 
@@ -70,6 +89,7 @@ class PricingResult:
     runtime: float
     size: dict                       # numbers of variables, binaries, constraints
     anticipated: list = field(default_factory=list)   # per scenario: dict of the anticipated outcome (see read_solution)
+    risk: dict = field(default_factory=dict)           # in-sample (anticipated) E[Z], CVaR_alpha(Z), violated scenarios
 
 
 def _bound_width(lo, hi):
@@ -93,10 +113,23 @@ class PricingModel:
                  outside="R", mode="expectation", soft_ir=False, ir_penalty=1000.0, price_lb=0.0, price_ub=15.0,
                  big_m_dual=60.0, time_limit=600.0, mip_gap=0.005, threads=0, verbose=False, start_x=None,
                  complementarity="bigM", mip_focus=0, norel_time=0.0, full_start=True,
-                 relax_requirements=False):
+                 relax_requirements=False, risk_weight=0.0, cvar_alpha=0.9, epsilon=0.1, cc_scope="joint", delta=0.0,
+                 cc_targets="both", viol_penalty=0.0):
+        if mode not in ("expectation", "every_scenario", "chance", "cvar_ir", "penalty"):
+            raise ValueError(f"unknown mode {mode!r}")
+        if not 0.0 <= risk_weight <= 1.0 or not 0.0 < cvar_alpha < 1.0:
+            raise ValueError("risk_weight must be in [0, 1] and cvar_alpha in (0, 1)")
+        if mode == "cvar_ir" and not 0.0 < epsilon <= 1.0:
+            raise ValueError("cvar_ir needs epsilon in (0, 1] (the tail share of the violations)")
         self._kwargs = dict(require_bb=require_bb, bb_sense=bb_sense, require_ir=require_ir, outside=outside, mode=mode,
                             soft_ir=soft_ir, ir_penalty=ir_penalty, price_lb=price_lb, price_ub=price_ub,
-                            big_m_dual=big_m_dual, threads=threads, complementarity=complementarity)
+                            big_m_dual=big_m_dual, threads=threads, complementarity=complementarity,
+                            risk_weight=risk_weight, cvar_alpha=cvar_alpha, epsilon=epsilon, cc_scope=cc_scope, delta=delta,
+                            cc_targets=cc_targets, viol_penalty=viol_penalty)
+        # risk management (see the module docstring): objective w, alpha; constraints mode, epsilon, cc_scope, delta
+        self.risk_weight, self.cvar_alpha = float(risk_weight), float(cvar_alpha)
+        self.epsilon, self.cc_scope, self.delta = float(epsilon), cc_scope, float(delta)
+        self.cc_targets, self.viol_penalty = cc_targets, float(viol_penalty)
         self.full_start = full_start             # complete MIP start (all primal, dual and complementarity values), see _complete_start
         self.relax_requirements = relax_requirements   # internal: BB and IR as penalised soft constraints (phase 1 of the complete start)
         self.start_info = None
@@ -247,6 +280,8 @@ class PricingModel:
         self.lower, self.meter = [], []
         exp_obj, exp_surplus = 0.0, 0.0
         ir_terms = {m.consumer_id: 0.0 for m in self.members_s[0]}
+        self.scen_cost, self.scen_surplus, self.scen_ir_gap = [], [], []   # Z_s, surplus_s, {i: D_is - alone_is}
+        in_expectation = self.mode in ("expectation", "chance", "cvar_ir", "penalty")
         Mg = sum(mb.load_max_kWh + (mb.battery_max_charge_kW or 0.0) + mb.pv_max_kW for mb in self.members_s[0]) + 1.0
         for s, (scen, members) in enumerate(zip(self.scenarios, self.members_s)):
             pi = float(scen["probability"])
@@ -268,29 +303,132 @@ class PricingModel:
             exp_obj += pi * (dso + local)
             surplus = payments - dso
             exp_surplus += pi * surplus
+            self.scen_cost.append(dso + local)
+            self.scen_surplus.append(surplus)
             if self.require_bb and self.mode == "every_scenario" and not self.relax_requirements:
                 md.addConstr(surplus == 0 if self.bb_sense == "eq" else surplus >= 0, name=f"BB.s{s}")
             if self.require_ir and not (self.relax_requirements and self.mode == "every_scenario"):
+                gaps = {}
                 for i, v in ll.items():
-                    gap = v["cost"] - self.alone[s][i]
+                    gap = gaps[i] = v["cost"] - self.alone[s][i]
                     if self.mode == "every_scenario":
                         self._ir(gap, f"{i}.s{s}")
                     else:
                         ir_terms[i] += pi * gap
+                self.scen_ir_gap.append(gaps)
             self.lower.append(ll)
             self.meter.append(dict(P_imp=Pi, P_exp=Pe, e=e, dso=dso, local=local, payments=payments))
-        if self.require_bb and self.mode == "expectation" and not self.relax_requirements:
+        if self.require_bb and in_expectation and not self.relax_requirements:
             md.addConstr(exp_surplus == 0 if self.bb_sense == "eq" else exp_surplus >= 0, name="BB")
         self._exp_surplus, self._ir_terms = exp_surplus, ir_terms   # kept for the complete start (phase 1b)
-        if self.require_ir and self.mode == "expectation" and not self.relax_requirements:
+        if self.require_ir and in_expectation and not self.relax_requirements:
             for i, gap in ir_terms.items():
                 self._ir(gap, i)
+        if not self.relax_requirements:
+            if self.mode == "chance":
+                self._add_chance_constraints()
+            elif self.mode == "cvar_ir":
+                self._add_violation_cvar()
+        pen_viol = 0.0
+        if self.mode == "penalty" and not self.relax_requirements and self.viol_penalty > 0:
+            V = self._violation_terms()
+            pen_viol = self.viol_penalty * gp.quicksum(float(sc["probability"]) * v for sc, v in zip(self.scenarios, V))
         self.ir_slacks = getattr(self, "ir_slacks", [])
         pen = self.ir_penalty * gp.quicksum(self.ir_slacks) if self.soft_ir else 0.0
-        md.setObjective(exp_obj + pen, GRB.MINIMIZE)
-        self._obj_parts = (exp_obj, pen)
+        self._exp_obj = exp_obj
+        obj = self._risk_objective(exp_obj) + pen_viol
+        md.setObjective(obj + pen, GRB.MINIMIZE)
+        self._obj_parts = (obj, pen)
         self.build_time = time.time() - t0
         return self
+
+    # ------------------------------------------------------------------------------------------ risk management
+    def _risk_objective(self, exp_obj):
+        """(1 - w) E[Z] + w CVaR_alpha(Z): CVaR of the community cost Z_s, linearised (Rockafellar and Uryasev, 2000).
+        One free variable zeta (the VaR at the optimum) and one u_s >= 0 per scenario; no binary. w = 0: E[Z] only."""
+        self.cvar_zeta, self.cvar_u = None, []
+        if self.risk_weight <= 0.0:
+            return exp_obj
+        md, w, a = self.md, self.risk_weight, self.cvar_alpha
+        self.cvar_zeta = md.addVar(lb=-GRB.INFINITY, name="cvar.zeta")
+        for s, (scen, Z) in enumerate(zip(self.scenarios, self.scen_cost)):
+            u = md.addVar(lb=0.0, name=f"cvar.u.s{s}")
+            md.addConstr(u >= Z - self.cvar_zeta, name=f"cvar.s{s}")
+            self.cvar_u.append(u)
+        cvar = self.cvar_zeta + gp.quicksum(float(sc["probability"]) * u for sc, u in zip(self.scenarios, self.cvar_u)) / (1 - a)
+        self._cvar_expr = cvar
+        return (1 - w) * exp_obj + w * cvar
+
+    def _add_chance_constraints(self):
+        """SDP^CC: no deficit and IR in at least a share 1 - epsilon of the scenarios (on top of the expectation).
+        Indicator constraints (v = 0 => constraint holds): no big-M to tune on the money quantities."""
+        if not (self.require_bb or self.require_ir):
+            raise ValueError("mode 'chance' needs require_bb and/or require_ir")
+        md, eps = self.md, self.epsilon
+        pis = [float(sc["probability"]) for sc in self.scenarios]
+        self.cc_binaries = []
+        use_bb = self.require_bb and self.cc_targets in ("both", "bb")
+        use_ir = self.require_ir and self.cc_targets in ("both", "ir")
+        if self.cc_scope == "joint":           # one binary per scenario: the prices are 'good' in scenario s or not
+            v = [md.addVar(vtype=GRB.BINARY, name=f"cc.v.s{s}") for s in range(len(self.scenarios))]
+            for s, vs in enumerate(v):
+                if use_bb:
+                    md.addConstr((vs == 0) >> (self.scen_surplus[s] >= 0), name=f"cc.bb.s{s}")
+                if use_ir:
+                    for i, gap in self.scen_ir_gap[s].items():
+                        md.addConstr((vs == 0) >> (gap <= 0), name=f"cc.ir.{i}.s{s}")
+            md.addConstr(gp.quicksum(p * vs for p, vs in zip(pis, v)) <= eps, name="cc.budget")
+            self.cc_binaries = v
+        elif self.cc_scope == "individual":    # one budget epsilon per member for IR, one for BB
+            if use_bb:
+                vb = [md.addVar(vtype=GRB.BINARY, name=f"cc.vbb.s{s}") for s in range(len(self.scenarios))]
+                for s, vs in enumerate(vb):
+                    md.addConstr((vs == 0) >> (self.scen_surplus[s] >= 0), name=f"cc.bb.s{s}")
+                md.addConstr(gp.quicksum(p * vs for p, vs in zip(pis, vb)) <= eps, name="cc.budget.bb")
+                self.cc_binaries += vb
+            if use_ir:
+                for i in self.scen_ir_gap[0]:
+                    vi = [md.addVar(vtype=GRB.BINARY, name=f"cc.vir.{i}.s{s}") for s in range(len(self.scenarios))]
+                    for s, vs in enumerate(vi):
+                        md.addConstr((vs == 0) >> (self.scen_ir_gap[s][i] <= 0), name=f"cc.ir.{i}.s{s}")
+                    md.addConstr(gp.quicksum(p * vs for p, vs in zip(pis, vi)) <= eps, name=f"cc.budget.ir.{i}")
+                    self.cc_binaries += vi
+        else:
+            raise ValueError(f"unknown cc_scope {self.cc_scope!r}")
+
+    def _add_violation_cvar(self):
+        """SDP^CVaR-c: CVaR_{1-epsilon} of the money missing in a scenario (IR shortfalls + deficit) <= delta.
+        Continuous variables only: bounds the MAGNITUDE of the violations in the worst epsilon share of the scenarios."""
+        if not (self.require_bb or self.require_ir):
+            raise ValueError("mode 'cvar_ir' needs require_bb and/or require_ir")
+        md, eps = self.md, self.epsilon
+        zeta = md.addVar(lb=-GRB.INFINITY, name="vcvar.zeta")
+        tail = 0.0
+        for s, (sc, V) in enumerate(zip(self.scenarios, self._violation_terms())):
+            u = md.addVar(lb=0.0, name=f"vcvar.u.s{s}")
+            md.addConstr(u >= V - zeta, name=f"vcvar.s{s}")
+            tail += float(sc["probability"]) * u
+        md.addConstr(zeta + tail / eps <= self.delta, name="vcvar.bound")
+
+    def _violation_terms(self):
+        """V_s = sum_i max(D_is - alone_is, 0) + max(-surplus_s, 0): the DKK missing in scenario s (continuous)."""
+        if not (self.require_bb or self.require_ir):
+            raise ValueError("violation terms need require_bb and/or require_ir")
+        md = self.md
+        self.viol = []
+        for s in range(len(self.scenarios)):
+            parts = []
+            if self.require_ir:
+                for i, gap in self.scen_ir_gap[s].items():
+                    sh = md.addVar(lb=0.0, name=f"viol.ir.{i}.s{s}")
+                    md.addConstr(sh >= gap, name=f"viol.ir.{i}.s{s}")
+                    parts.append(sh)
+            if self.require_bb:
+                de = md.addVar(lb=0.0, name=f"viol.bb.s{s}")
+                md.addConstr(de >= -self.scen_surplus[s], name=f"viol.bb.s{s}")
+                parts.append(de)
+            self.viol.append(gp.quicksum(parts))
+        return self.viol
 
     def _ir(self, gap, name):
         if not hasattr(self, "ir_slacks"):
@@ -325,7 +463,7 @@ class PricingModel:
         a = aux.md
         a.optimize()                                   # 1a: the members' optimistic best responses, requirements ignored
         info = dict(phase1_found=a.SolCount > 0, phase2_feasible=False)
-        if a.SolCount and (self.require_bb or self.require_ir) and self.mode == "expectation":
+        if a.SolCount and (self.require_bb or self.require_ir) and self.mode != "every_scenario":
             vals_a = {v.VarName: v.X for v in a.getVars()}   # 1b: among them, the ones closest to BB and IR
             sl = []
             if self.require_bb:
@@ -353,7 +491,7 @@ class PricingModel:
             print("complete start: phase 1 found no member responses at the start prices; prices-only start kept")
             return
         aux.md.dispose() if hasattr(aux.md, "dispose") else None
-        bins = [v for v in md.getVars() if v.VType == GRB.BINARY]
+        bins = [v for v in md.getVars() if v.VType == GRB.BINARY and v.VarName in vals]   # not the chance binaries
         if not bins:
             print("complete start: no binary variables found in the model; prices-only start kept")
             return
@@ -407,7 +545,40 @@ class PricingModel:
                 alone=self.alone[s] if self.alone else None))
         gap = md.MIPGap if md.NumBinVars else 0.0
         runtime = float(md.Runtime) + (self.start_info["seconds"] if self.start_info else 0.0)   # start phases included
-        return PricingResult(status, x, float(md.ObjVal), float(gap), runtime, size, ant)
+        size["chance_binaries"] = len(getattr(self, "cc_binaries", []))
+        return PricingResult(status, x, float(md.ObjVal), float(gap), runtime, size, ant, self._risk_stats(ant))
+
+    def _risk_stats(self, ant):
+        """In-sample (anticipated) statistics of the solution: what the model TARGETS, to compare with what the
+        out-of-sample evaluation ACHIEVES. Z_s = DSO cost + disutility + PV cost; violation = deficit or any IR loss."""
+        pi = np.array([a["probability"] for a in ant])
+        Z = np.array([a["dso_cost"] + a["local"] for a in ant])
+        surplus = np.array([a["payments"] - a["dso_cost"] for a in ant])
+        ir_short = np.array([sum(max(0.0, a["member_cost"][i] - a["alone"][i]) for i in a["member_cost"]) if a["alone"]
+                             else 0.0 for a in ant])
+        viol = (surplus < -1e-4) | (ir_short > 1e-4)
+        out = dict(E_cost=float(pi @ Z), CVaR_cost=cvar(Z, pi, self.cvar_alpha), cvar_alpha=self.cvar_alpha,
+                   P_violation=float(pi @ viol), E_shortfall=float(pi @ (ir_short + np.maximum(-surplus, 0.0))))
+        if getattr(self, "cc_binaries", None):
+            out["chance_binaries_at_1"] = int(sum(round(v.X) for v in self.cc_binaries))
+        return out
+
+
+def cvar(values, prob=None, alpha=0.9) -> float:
+    """CVaR_alpha of a discrete distribution of COSTS: mean of the worst (1 - alpha) probability mass (upper tail).
+    Same definition as the Rockafellar-Uryasev linearisation used in the model (exact for equiprobable scenarios)."""
+    z = np.asarray(values, float)
+    p = np.full(len(z), 1.0 / len(z)) if prob is None else np.asarray(prob, float) / np.sum(prob)
+    order = np.argsort(z)[::-1]                       # worst first
+    z, p = z[order], p[order]
+    tail, acc, total = 1.0 - alpha, 0.0, 0.0
+    for zi, pi in zip(z, p):
+        take = min(pi, tail - acc)
+        if take <= 0:
+            break
+        total += take * zi
+        acc += take
+    return float(total / tail)
 
 
 # ---------------------------------------------------------------------------------------------- validation
