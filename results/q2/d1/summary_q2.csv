@@ -1,0 +1,7 @@
+model,status,time_s,mip_gap,binaries,welfare_cost_DKK,gap_vs_C_DKK,saving_vs_R_DKK,budget_surplus_DKK,exceedance_kWh,peak_kW,n_worse_than_I,total_IR_slack_DKK
+C,optimal,,0.0,0,372.162,0.0,26.079,163.766,0.0,9.39,8,
+cap,optimal,10.6,0.0,3904,372.162,0.0,26.079,16.637,0.0,9.39,7,
+BB,other,13357.8,,,,,,,,,,
+BB+IR,optimal,301.5,0.00433320067569404,3904,373.782,1.62,24.46,-0.0,0.21,9.6,0,
+"BB+IR,soft",optimal,300.8,0.004333202143479728,3904,373.782,1.62,24.46,0.0,0.21,9.6,0,0.0
+"BB+IR,disc",optimal,4.1,0.0,3904,372.162,0.0,26.079,-0.0,0.0,9.39,0,
