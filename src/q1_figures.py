@@ -11,7 +11,7 @@ from q1_model import (
     community_cost_breakdown)
 
 # Create a folder for report figures
-folder = Path(__file__).resolve().parent.parent / "results" / "q1_figures"
+folder = Path(__file__).resolve().parent.parent / "results" / "q1" / "figures"
 folder.mkdir(parents=True, exist_ok=True)
 
 # Load and solve the base case
