@@ -8,7 +8,7 @@
  "status": "time limit, no solution",
  "objective": NaN,
  "mip_gap": NaN,
- "runtime_s": 1795.3199999332428,
+ "runtime_s": 1794.864765882492,
  "size": {
   "variables": 36309,
   "binaries": 13365,
@@ -16,7 +16,7 @@
   "complementarities": 13120,
   "scenarios": 5,
   "members": 16,
-  "build_time": 1.8065791130065918
+  "build_time": 1.0450968742370605
  },
  "x": [
   NaN,
@@ -48,9 +48,9 @@
   "phase1_found": true,
   "phase2_feasible": false,
   "phase1_violation": 0.0,
-  "seconds": 5.16338586807251
+  "seconds": 5.889429092407227
  },
- "best_bound": 370.130852530926,
+ "best_bound": 370.13085253092606,
  "risk_params": {
   "mode": "chance",
   "risk_weight": 0.0,

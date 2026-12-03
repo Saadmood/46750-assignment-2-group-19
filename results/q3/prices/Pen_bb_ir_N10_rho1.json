@@ -1,0 +1,84 @@
+{
+ "model": "Pen_bb_ir_N10_rho1",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 10,
+ "status": "time limit (feasible)",
+ "objective": 380.53765436635143,
+ "mip_gap": 0.0120939528113251,
+ "runtime_s": 2402.6485166549683,
+ "size": {
+  "variables": 72754,
+  "binaries": 26720,
+  "constraints": 73147,
+  "complementarities": 26240,
+  "scenarios": 10,
+  "members": 16,
+  "build_time": 3.490189790725708,
+  "chance_binaries": 0
+ },
+ "x": [
+  0.9099999999998902,
+  0.9099999999998902,
+  0.9099999999998902,
+  0.9099999999998902,
+  0.9099999999998902,
+  0.9099999999998902,
+  0.9099999999998902,
+  1.4100000000000286,
+  1.9099999999998902,
+  2.9099999999979014,
+  2.9099999999979014,
+  2.90999999999989,
+  2.9099999999979014,
+  2.9099999999979014,
+  1.9099999999998902,
+  1.4099999999998902,
+  1.4099999999999824,
+  1.4099999999999753,
+  1.4099999999998902,
+  4.209149227339574,
+  9.184924880393073,
+  0.9099999999995201,
+  0.9099999999998905,
+  0.9099999999998902
+ ],
+ "complete_start": {
+  "phase1_found": true,
+  "phase2_feasible": true,
+  "phase1_violation": 1.562043730474194e-07,
+  "phase2_objective": 380.53765498707327,
+  "seconds": 15.730295658111572
+ },
+ "best_bound": 375.93544993151244,
+ "risk_params": {
+  "mode": "penalty",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.1,
+  "cc_scope": "joint",
+  "delta": 0.0,
+  "cc_targets": "both",
+  "viol_penalty": 1.0
+ },
+ "in_sample_risk": {
+  "E_cost": 378.19464875731387,
+  "CVaR_cost": 400.78270797715146,
+  "cvar_alpha": 0.9,
+  "P_violation": 0.8999999999999999,
+  "E_shortfall": 2.3430056091065374
+ },
+ "validation": {
+  "members_checked": 160,
+  "worst_cost_gap_vs_true_best_response": 2.698918066812439e-06,
+  "anticipated_responses_optimal": true,
+  "n_dual_bigM_binding": 0
+ },
+ "in_sample_anticipated": {
+  "expected_welfare": -380.53765436635143,
+  "expected_surplus": 1.2116954906105093e-07,
+  "expected_exceedance": 0.28516426520057475
+ }
+}

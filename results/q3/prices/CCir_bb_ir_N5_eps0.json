@@ -1,0 +1,85 @@
+{
+ "model": "CCir_bb_ir_N5_eps0",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 5,
+ "status": "time limit (feasible)",
+ "objective": 375.63968695617723,
+ "mip_gap": 0.014665208753338318,
+ "runtime_s": 2400.273355960846,
+ "size": {
+  "variables": 36309,
+  "binaries": 13365,
+  "constraints": 36498,
+  "complementarities": 13120,
+  "scenarios": 5,
+  "members": 16,
+  "build_time": 1.2629895210266113,
+  "chance_binaries": 5
+ },
+ "x": [
+  0.910000000000503,
+  0.910000000000503,
+  0.910000000000503,
+  0.910000000000503,
+  0.9100000000005027,
+  0.910000000000503,
+  0.910000000000503,
+  1.4099999999999966,
+  1.409999999999993,
+  1.9100000000005029,
+  2.9099999999999344,
+  4.909999999999859,
+  1.9100000000005029,
+  1.9100000000005029,
+  1.9100000000005029,
+  1.410000000000503,
+  1.4100000000005029,
+  1.409999999999993,
+  1.409999999999993,
+  6.654758419711265,
+  1.5623268698066515,
+  1.0083102493074376,
+  0.9099999999999414,
+  0.910000000000503
+ ],
+ "complete_start": {
+  "phase1_found": true,
+  "phase2_feasible": true,
+  "phase1_violation": 0.0,
+  "phase2_objective": 375.6396920686345,
+  "seconds": 6.181073904037476
+ },
+ "best_bound": 370.13085253092623,
+ "risk_params": {
+  "mode": "chance",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.0,
+  "cc_scope": "joint",
+  "delta": 0.0,
+  "cc_targets": "ir",
+  "viol_penalty": 0.0
+ },
+ "in_sample_risk": {
+  "E_cost": 375.6396869561773,
+  "CVaR_cost": 383.65204058584396,
+  "cvar_alpha": 0.9,
+  "P_violation": 0.6000000000000001,
+  "E_shortfall": 2.0595002193303005,
+  "chance_binaries_at_1": 0
+ },
+ "validation": {
+  "members_checked": 80,
+  "worst_cost_gap_vs_true_best_response": 7.613465413669473e-12,
+  "anticipated_responses_optimal": true,
+  "n_dual_bigM_binding": 0
+ },
+ "in_sample_anticipated": {
+  "expected_welfare": -375.63968695617723,
+  "expected_surplus": 1.1112915898614517e-06,
+  "expected_exceedance": 0.6746792559207203
+ }
+}

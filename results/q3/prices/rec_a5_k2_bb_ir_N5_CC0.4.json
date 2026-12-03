@@ -1,0 +1,82 @@
+{
+ "model": "rec_a5_k2_bb_ir_N5_CC0.4",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 5,
+ "status": "time limit (feasible)",
+ "objective": 375.1695575319455,
+ "mip_gap": 0.013430474034638006,
+ "runtime_s": 900.3234000205994,
+ "size": {
+  "variables": 36309,
+  "binaries": 13365,
+  "constraints": 36498,
+  "complementarities": 13120,
+  "scenarios": 5,
+  "members": 16,
+  "build_time": 1.5754806995391846,
+  "chance_binaries": 5
+ },
+ "x": [
+  0.909999999999152,
+  0.9099999999990857,
+  0.9099999999992425,
+  0.9099999999994849,
+  0.9099999999999073,
+  0.9099999999999098,
+  0.9099999999996019,
+  1.4100000000000077,
+  1.5202891293349166,
+  1.909999999999788,
+  1.909999999999788,
+  2.9099999999998616,
+  1.909999999999788,
+  1.909999999999788,
+  1.9099999999995039,
+  1.4099999999996893,
+  1.4099999999999788,
+  1.4099999999999824,
+  1.4099999999999824,
+  1.6353057983402,
+  7.078897895236308,
+  1.5529105092366333,
+  0.9099999999999089,
+  0.9099999999999087
+ ],
+ "complete_start": {
+  "phase1_found": true,
+  "phase2_feasible": false,
+  "phase1_violation": -2.137304375738341e-10,
+  "seconds": 156.4434928894043
+ },
+ "best_bound": 370.13085253092606,
+ "risk_params": {
+  "mode": "chance",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.4,
+  "cc_scope": "joint",
+  "delta": 0.0
+ },
+ "in_sample_risk": {
+  "E_cost": 375.1695575319456,
+  "CVaR_cost": 384.3804962377332,
+  "cvar_alpha": 0.9,
+  "P_violation": 0.4,
+  "E_shortfall": 1.7007187217575601,
+  "chance_binaries_at_1": 2
+ },
+ "validation": {
+  "members_checked": 80,
+  "worst_cost_gap_vs_true_best_response": 3.7836400679225335e-12,
+  "anticipated_responses_optimal": true,
+  "n_dual_bigM_binding": 0
+ },
+ "in_sample_anticipated": {
+  "expected_welfare": -375.1695575319455,
+  "expected_surplus": 1.803234398245479e-07,
+  "expected_exceedance": 1.5002862413789857
+ }
+}

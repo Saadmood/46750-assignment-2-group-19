@@ -1,0 +1,84 @@
+{
+ "model": "Pen_bb_ir_N10_rho2",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 10,
+ "status": "time limit (feasible)",
+ "objective": 382.88065877640975,
+ "mip_gap": 0.01813935670475523,
+ "runtime_s": 2401.0090124607086,
+ "size": {
+  "variables": 72754,
+  "binaries": 26720,
+  "constraints": 73147,
+  "complementarities": 26240,
+  "scenarios": 10,
+  "members": 16,
+  "build_time": 2.8575165271759033,
+  "chance_binaries": 0
+ },
+ "x": [
+  0.9099999999998009,
+  0.9100000000000326,
+  0.9099999999998999,
+  0.9099999999998963,
+  0.9100000000000213,
+  0.9099999999998014,
+  0.9099999999996818,
+  1.4100000000000674,
+  1.910000000000034,
+  2.9100000000001613,
+  2.90999999999974,
+  2.9099999999997874,
+  2.9099999999998185,
+  2.909999999999771,
+  1.9100000000000537,
+  1.4100000000000077,
+  1.4100000000000077,
+  1.4099999999999726,
+  1.4100000000000077,
+  4.209149246186237,
+  9.184924861537253,
+  0.9099999999998829,
+  0.9099999999998616,
+  0.9099999999998901
+ ],
+ "complete_start": {
+  "phase1_found": true,
+  "phase2_feasible": true,
+  "phase1_violation": 1.0457386727391604e-11,
+  "phase2_objective": 382.8806609337375,
+  "seconds": 14.058416604995728
+ },
+ "best_bound": 375.9354499315128,
+ "risk_params": {
+  "mode": "penalty",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.1,
+  "cc_scope": "joint",
+  "delta": 0.0,
+  "cc_targets": "both",
+  "viol_penalty": 2.0
+ },
+ "in_sample_risk": {
+  "E_cost": 378.1946484697269,
+  "CVaR_cost": 400.7827079771509,
+  "cvar_alpha": 0.9,
+  "P_violation": 0.8999999999999999,
+  "E_shortfall": 2.343005172066734
+ },
+ "validation": {
+  "members_checked": 160,
+  "worst_cost_gap_vs_true_best_response": 1.7708542472405497e-06,
+  "anticipated_responses_optimal": true,
+  "n_dual_bigM_binding": 0
+ },
+ "in_sample_anticipated": {
+  "expected_welfare": -382.88065877640975,
+  "expected_surplus": 7.52066037640331e-07,
+  "expected_exceedance": 0.28516421592663393
+ }
+}
