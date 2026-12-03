@@ -38,7 +38,7 @@ PARAM = {"cvar": ("w", "CVaR weight w in (1-w) E + w CVaR$_{90}$", False),
          "cc": ("ε", "allowed violation probability ε", True),
          "cvar_ir": ("δ", "bound δ on CVaR of the DKK missing", True),
          "cc_ir": ("ε", "allowed IR-violation probability ε", True),
-         "pen": ("ρ", "penalty ρ per expected DKK missing", False),
+         "pen": ("γ", "penalty γ per expected DKK missing", False),
          "es": ("", "every scenario", False)}
 FAMS = ("cvar", "pen", "cc", "cc_ir", "cvar_ir")      # True: protection grows when the value decreases
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
@@ -111,7 +111,7 @@ def fig_sensitivity(df, out):
     fams = [f for f in FAMS if
             df.loc[df["family"] == f, "oos E[cost]"].notna().sum() >= 2]
     rows = [("E[cost]", "expected cost\n(DKK/day)"), ("CVaR90[cost]", "CVaR$_{90}$ of the cost\n(DKK/day)"),
-            ("P(violation)", "scenarios with a deficit\nor an IR loss (share)")]
+            ("P(any IR violated)", "days on which at least\none member loses (share)")]
     fig, axes = plt.subplots(len(rows), len(fams), figsize=(3.2 * len(fams) + 0.6, 7.2), sharex="col", squeeze=False)
     refs = {k: df[df["model"] == ref_name(df, k)] for k in ("DP", "SDPE")}
     for j, fam in enumerate(fams):
@@ -124,9 +124,9 @@ def fig_sensitivity(df, out):
             for k, r in refs.items():
                 if len(r) and f"oos {key}" in r and np.isfinite(r[f"oos {key}"].iloc[0]):
                     ax.axhline(r[f"oos {key}"].iloc[0], color=COL[k], ls=":", lw=1.3, label=f"{LAB[k]}, out of sample")
-            if key == "P(violation)" and fam == "cc":
+            if key == "P(any IR violated)" and fam in ("cc", "cc_ir"):
                 ax.plot(x, x, color=INK2, lw=1, label="target ε")
-            if key == "P(violation)":
+            if key == "P(any IR violated)":
                 ax.set_ylim(-0.04, 1.04)
             if j == 0:
                 ax.set_ylabel(lab)
