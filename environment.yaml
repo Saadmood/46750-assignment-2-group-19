@@ -13,6 +13,10 @@ dependencies:
   - numpy>=1.26
   - pandas>=2.1
   - matplotlib>=3.8
+  - plotly>=6.1.1
+  - pip
+  - pip:
+      - kaleido>=1.0
   - scipy>=1.11
   # Optional: notebooks
   - jupyterlab>=4.2

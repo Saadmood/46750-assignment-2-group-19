@@ -6,6 +6,8 @@ gurobipy>=11.0          # optimisation solver interface (bilevel/single-level MI
 numpy>=1.26
 pandas>=2.1
 matplotlib>=3.8
+plotly>=6.1.1           # Q1 report plots
+kaleido>=1.0            # static image export (requires Chrome)
 scipy>=1.11             # statistics of the Q3 figures (paired test of the VSS)
 
 # Optional: notebooks

@@ -3,16 +3,18 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from copy import deepcopy
 from pathlib import Path
+from q1_outputs import export_base, export_sweep, export_break_even, write_rows
 from data_loader import load_community
 from q1_model import (
     solve_individual,
     solve_community,
     individual_cost_breakdown,
-    community_cost_breakdown)
+    community_cost_breakdown, congestion_metrics, flexibility_analysis)
 
 # Create a folder for report figures
 folder = Path(__file__).resolve().parent.parent / "results" / "q1" / "figures"
 folder.mkdir(parents=True, exist_ok=True)
+tables_folder = folder.parent / "tables"
 
 # Load and solve the base case
 com = load_community("base", day="d1")
@@ -201,6 +203,7 @@ fig.update_xaxes(title_text="Hour", dtick=2, row=2, col=1)
 fig.update_yaxes(title_text="Manager surplus [DKK]", row=2, col=1)
 
 save_figure(fig, "03_individual_benefits_budget.png", 1100, 800)
+save_figure(fig, "q1_individual_benefits_budget.png", 1100, 800)
 
 
 fig = go.Figure()
@@ -215,6 +218,7 @@ save_figure(fig, "q1_internal_prices.png", 900, 450)
 
 def run_sweep(parameter, values):
 
+    """Solve I and C with a single changed contract parameter."""
     rows = []
 
     for value in values:
@@ -252,8 +256,14 @@ def run_sweep(parameter, values):
 
         new_cap = new_com.contract.capacity_limit_kW
 
+        metrics = {X: congestion_metrics(profile, new_cap) for X, profile in
+                   [("R", aggregate_R), ("I", import_I), ("C", new_C["import"])]}
         rows.append({
             "parameter": value,
+            "cap_kW": new_cap[0],
+            "cost_R": total_R,
+            "billed_exceedance_I_kWh": sum(np.sum(r["exceedance"]) for r in new_I.values()),
+            **{f"{key}_{X}": val for X, m in metrics.items() for key,val in m.items()},
 
             "cost_I": sum(r["cost"] for r in new_I.values()),
 
@@ -375,6 +385,7 @@ for c in classes:
 fig.update_xaxes(title_text="Capacity limit [kW]")
 fig.update_yaxes(title_text="Daily energy shifted [kWh]")
 save_figure(fig, "q1_flexibility.png", 800, 450)
+save_figure(fig, "q1_energy_shifted.png", 800, 450)
 
 
 # Hourly load redistribution by class
@@ -401,5 +412,45 @@ fig.update_xaxes(title_text="Hour")
 fig.update_yaxes(title_text="Net load deviation [kW]")
 save_figure(fig, "q1_hourly_load_deviation.png", 800, 450)
 
-print(f"All figures saved to: {folder}")
+# Export report tables and run validation on the same base-case solves.
+export_base(tables_folder,com,results_R,results_I,result_C,
+            breakdown_R,breakdown_I,breakdown_C)
+for name,rows in [("discount",discount_rows),("capacity",capacity_rows),("penalty",penalty_rows)]:
+    export_sweep(tables_folder,name,rows)
+write_rows(tables_folder,"flexibility_capacity.csv",[
+    {"capacity_kW":k,**{c:flexibility[c][j] for c in classes}}
+    for j,k in enumerate(capacity_values)])
+
+fig = go.Figure()
+for X,schedules in [("R",results_R),("I",results_I),("C",result_C["members"])]:
+    by_class=flexibility_analysis(com,schedules)
+    fig.add_bar(x=classes,y=[by_class[c] for c in classes],name=X)
+fig.update_layout(barmode="group",xaxis_title="Consumer class",yaxis_title="Daily energy shifted [kWh]")
+save_figure(fig,"q1_flexibility_base.png",800,450)
+
+fig=make_subplots(rows=2,cols=1,shared_xaxes=True,
+                   subplot_titles=("Hourly price and tariffs","Reference load and PV availability"))
+fig.add_scatter(x=T,y=com.energy_price,name="Day-ahead price",row=1,col=1)
+fig.add_scatter(x=T,y=com.energy_price+a,name="Discounted import price",row=1,col=1)
+fig.add_scatter(x=T,y=com.energy_price-b,name="Discounted export price",row=1,col=1)
+fig.add_scatter(x=T,y=com.members[0].reference_load,name="Reference load per member",row=2,col=1)
+pv_member=next(m for m in com.members if m.has_pv)
+fig.add_scatter(x=T,y=pv_member.pv_available,name="Available PV per system",row=2,col=1)
+fig.update_yaxes(title_text="DKK/kWh",row=1,col=1)
+fig.update_yaxes(title_text="kW",row=2,col=1)
+fig.update_xaxes(title_text="Hour",dtick=2,row=2,col=1)
+save_figure(fig,"q1_input_profiles.png",900,650)
+
+# Refined break-even sweeps used in the report.
+refined=[
+    ("discount","C",run_sweep("discount",[k/1000000 for k in range(483800,483811)])),
+    ("capacity","C",run_sweep("capacity",[k/100 for k in range(75,101)])),
+    ("capacity","I",run_sweep("capacity",[k/100 for k in range(125,151)])),
+    ("penalty","I",run_sweep("penalty",[k/100 for k in range(100,201,5)])),
+]
+for name,X,rows in refined:
+    export_sweep(tables_folder,f"refined_{name}_{X}",rows)
+export_break_even(tables_folder,refined,total_R,cap[0])
+print(f"All Q1 figures saved to: {folder}")
+print(f"All Q1 tables saved to: {tables_folder}")
 
