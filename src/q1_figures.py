@@ -2,27 +2,36 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from pathlib import Path
-from q1_outputs import export_base, export_sweep, export_break_even, write_rows
-from q1_model_sensitivity_analysis import COARSE_SWEEPS, run_sweep, refined_sweeps
+from q1_model_sensitivity_analysis import run_sweep as sensitivity_sweep
 from data_loader import load_community
 from q1_model import (
-    solve_base_case,
+    solve_individual,
+    solve_community,
     individual_cost_breakdown,
     community_cost_breakdown, congestion_metrics, flexibility_analysis)
 
 def main():
-    """Generate the Q1 report plots and numerical tables."""
     # Create a folder for report figures
     folder = Path(__file__).resolve().parent.parent / "results" / "q1" / "figures"
     folder.mkdir(parents=True, exist_ok=True)
-    tables_folder = folder.parent / "tables"
 
     # Load and solve the base case
     com = load_community("base", day="d1")
 
     T = np.arange(24)
 
-    results_R, results_I, result_C = solve_base_case(com)
+    results_R = {}
+    results_I = {}
+
+    for member in com.members:
+
+        i = member.consumer_id
+
+        results_R[i] = solve_individual(member)
+
+        results_I[i] = solve_individual(member, com.contract)
+
+    result_C = solve_community(com)
 
     total_R = sum(r["cost"] for r in results_R.values())
     total_I = sum(r["cost"] for r in results_I.values())
@@ -101,8 +110,6 @@ def main():
     a = ((1 - com.contract.tariff_discount_ratio) * com.import_tariff)
     b = ((1 - com.contract.tariff_discount_ratio) * com.export_tariff)
 
-    # Individual rationality and hourly manager budget in one figure.
-    # Internal payments are signed: net exporters receive money.
     hourly_payments = sum(internal_prices * result_C["net"][i] for i in consumer_ids)
     alpha = com.contract.penalty_DKK_per_kWh
     hourly_meter_cost = ((com.energy_price + a) * result_C["import"] - (com.energy_price - b) * result_C["export"] + (alpha - a) * result_C["exceedance"])
@@ -112,7 +119,6 @@ def main():
     meter_cost = np.sum(hourly_meter_cost)
     manager_surplus = np.sum(hourly_surplus)
 
-    # Verify the hourly reconstruction against the optimized meter cost.
     assert np.isclose(meter_cost, result_C["meter_cost"], atol=1e-6, rtol=0)
     assert np.isclose(manager_surplus, total_payments - meter_cost, atol=1e-6, rtol=0)
 
@@ -153,10 +159,24 @@ def main():
     fig.update_yaxes(title_text="Electricity price [DKK/kWh]")
     save_figure(fig, "q1_internal_prices.png", 900, 450)
 
-    discount_rows = run_sweep(com,"discount",COARSE_SWEEPS["discount"],results_R)
-    capacity_rows = run_sweep(com,"capacity",COARSE_SWEEPS["capacity"],results_R)
-    penalty_rows = run_sweep(com,"penalty",COARSE_SWEEPS["penalty"],results_R)
+    def run_sweep(parameter, values):
+        return sensitivity_sweep(com, parameter, values, results_R)
 
+
+    discount_rows = run_sweep(
+        "discount",
+        [0, 0.25, 0.5, 0.75, 0.9, 0.99]
+    )
+
+    capacity_rows = run_sweep(
+        "capacity",
+        [0.5, 0.75, 1, 1.25, 1.5, 2]
+    )
+
+    penalty_rows = run_sweep(
+        "penalty",
+        [0.25, 0.5, 1, 2, 5, 10, 15, 20]
+    )
 
     def plot_sensitivity(rows, x, xlabel, cost_filename, exceedance_filename):
         cost_fig = go.Figure()
@@ -269,15 +289,6 @@ def main():
     fig.update_yaxes(title_text="Net load deviation [kW]")
     save_figure(fig, "q1_hourly_load_deviation.png", 800, 450)
 
-    # Export report tables and run validation on the same base-case solves.
-    export_base(tables_folder,com,results_R,results_I,result_C,
-                breakdown_R,breakdown_I,breakdown_C)
-    for name,rows in [("discount",discount_rows),("capacity",capacity_rows),("penalty",penalty_rows)]:
-        export_sweep(tables_folder,name,rows)
-    write_rows(tables_folder,"flexibility_capacity.csv",[
-        {"capacity_kW":k,**{c:flexibility[c][j] for c in classes}}
-        for j,k in enumerate(capacity_values)])
-
     fig = go.Figure()
     for X,schedules in [("R",results_R),("I",results_I),("C",result_C["members"])]:
         by_class=flexibility_analysis(com,schedules)
@@ -298,13 +309,7 @@ def main():
     fig.update_xaxes(title_text="Hour",dtick=2,row=2,col=1)
     save_figure(fig,"q1_input_profiles.png",900,650)
 
-    # Refined break-even sweeps used in the report.
-    refined = refined_sweeps(com,results_R)
-    for name,X,rows in refined:
-        export_sweep(tables_folder,f"refined_{name}_{X}",rows)
-    export_break_even(tables_folder,refined,total_R,cap[0])
     print(f"All Q1 figures saved to: {folder}")
-    print(f"All Q1 tables saved to: {tables_folder}")
 
 
 if __name__ == "__main__":
