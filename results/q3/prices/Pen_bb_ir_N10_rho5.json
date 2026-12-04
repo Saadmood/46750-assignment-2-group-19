@@ -1,0 +1,84 @@
+{
+ "model": "Pen_bb_ir_N10_rho5",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 10,
+ "status": "time limit (feasible)",
+ "objective": 388.828038403734,
+ "mip_gap": 0.03315755860905389,
+ "runtime_s": 2400.894805431366,
+ "size": {
+  "variables": 72754,
+  "binaries": 26720,
+  "constraints": 73147,
+  "complementarities": 26240,
+  "scenarios": 10,
+  "members": 16,
+  "build_time": 3.5082688331604004,
+  "chance_binaries": 0
+ },
+ "x": [
+  0.9099999999997515,
+  0.9099999999998656,
+  0.9099999999998291,
+  0.9099999999998291,
+  0.9099999999998291,
+  0.9099999999998291,
+  0.9099999999998291,
+  1.4099999999999913,
+  1.9099999999998292,
+  2.9099999999997515,
+  2.9099999999997515,
+  2.9099999999997515,
+  2.9099999999997515,
+  2.9099999999997515,
+  1.9099999999998292,
+  1.4099999999999664,
+  1.4099999999999824,
+  1.4099999999999646,
+  1.4099999999999753,
+  1.614670723968955,
+  14.115634100299209,
+  0.9099999999998292,
+  0.9099999999998293,
+  0.9099999999998291
+ ],
+ "complete_start": {
+  "phase1_found": true,
+  "phase2_feasible": true,
+  "phase1_violation": 1.0457386727391604e-11,
+  "phase2_objective": 389.90967857045115,
+  "seconds": 15.852550506591797
+ },
+ "best_bound": 375.93544993151875,
+ "risk_params": {
+  "mode": "penalty",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.1,
+  "cc_scope": "joint",
+  "delta": 0.0,
+  "cc_targets": "both",
+  "viol_penalty": 5.0
+ },
+ "in_sample_risk": {
+  "E_cost": 379.7441245080366,
+  "CVaR_cost": 400.7827079771513,
+  "cvar_alpha": 0.9,
+  "P_violation": 0.7999999999999999,
+  "E_shortfall": 1.8167827791466287
+ },
+ "validation": {
+  "members_checked": 160,
+  "worst_cost_gap_vs_true_best_response": 0.00011388948457247139,
+  "anticipated_responses_optimal": true,
+  "n_dual_bigM_binding": 0
+ },
+ "in_sample_anticipated": {
+  "expected_welfare": -388.828038403734,
+  "expected_surplus": -2.6867214009129726e-11,
+  "expected_exceedance": 0.38767895779881584
+ }
+}

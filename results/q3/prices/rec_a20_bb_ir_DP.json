@@ -1,0 +1,76 @@
+{
+ "model": "rec_a20_bb_ir_DP",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 1,
+ "status": "optimal",
+ "objective": 372.3386872576177,
+ "mip_gap": 0.00047336682962317606,
+ "runtime_s": 65.44000506401062,
+ "size": {
+  "variables": 7280,
+  "binaries": 2672,
+  "constraints": 7313,
+  "complementarities": 2624,
+  "scenarios": 1,
+  "members": 16,
+  "build_time": 0.2974541187286377,
+  "chance_binaries": 0
+ },
+ "x": [
+  1.4100000000000001,
+  1.4100000000000001,
+  1.4100000000000001,
+  1.4100000000000001,
+  1.4100000000000001,
+  1.4100000000000001,
+  1.4100000000000001,
+  1.41,
+  1.9100000000000001,
+  3.41,
+  3.410000000000002,
+  5.410000000000004,
+  3.410000000000004,
+  3.410000000000004,
+  2.4099999999999966,
+  1.41,
+  1.4100000000000001,
+  1.4100000000000001,
+  1.41,
+  4.52248363342575,
+  23.625,
+  1.4099999999999966,
+  1.4100000000000001,
+  1.41
+ ],
+ "complete_start": null,
+ "best_bound": 372.1624344736845,
+ "risk_params": {
+  "mode": "expectation",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.1,
+  "cc_scope": "joint",
+  "delta": 0.0
+ },
+ "in_sample_risk": {
+  "E_cost": 372.33868725761795,
+  "CVaR_cost": 372.33868725761795,
+  "cvar_alpha": 0.9,
+  "P_violation": 0.0,
+  "E_shortfall": 6.821210263296962e-13
+ },
+ "validation": {
+  "members_checked": 16,
+  "worst_cost_gap_vs_true_best_response": 6.252776074688882e-13,
+  "anticipated_responses_optimal": true,
+  "n_dual_bigM_binding": 0
+ },
+ "in_sample_anticipated": {
+  "expected_welfare": -372.3386872576177,
+  "expected_surplus": -6.821210263296962e-13,
+  "expected_exceedance": 0.0
+ }
+}

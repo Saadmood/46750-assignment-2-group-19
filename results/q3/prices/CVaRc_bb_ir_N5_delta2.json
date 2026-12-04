@@ -1,0 +1,63 @@
+{
+ "model": "CVaRc_bb_ir_N5_delta2",
+ "variant": "bb_ir",
+ "outside": "I",
+ "mode": "expectation",
+ "soft_ir": false,
+ "n_scenarios": 5,
+ "status": "time limit, no solution",
+ "objective": NaN,
+ "mip_gap": NaN,
+ "runtime_s": 1794.574607849121,
+ "size": {
+  "variables": 36395,
+  "binaries": 13360,
+  "constraints": 36588,
+  "complementarities": 13120,
+  "scenarios": 5,
+  "members": 16,
+  "build_time": 1.0497629642486572
+ },
+ "x": [
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN,
+  NaN
+ ],
+ "complete_start": {
+  "phase1_found": true,
+  "phase2_feasible": false,
+  "phase1_violation": 0.0,
+  "seconds": 5.9511144161224365
+ },
+ "best_bound": 370.1308525309262,
+ "risk_params": {
+  "mode": "cvar_ir",
+  "risk_weight": 0.0,
+  "cvar_alpha": 0.9,
+  "epsilon": 0.2,
+  "cc_scope": "joint",
+  "delta": 2.0
+ },
+ "in_sample_risk": {}
+}
