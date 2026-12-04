@@ -463,6 +463,8 @@ Outputs from `plots_q2.py` are written to `results/q2/d1/`: G*.png/.pdf, `summar
 
 | File | What it does |
 |---|---|
+| `run_q1.py` | Single entry point for all Q1 report experiments, figures, CSVs and validation. |
+| `src/q1_outputs.py` | CSV exports, independent cost and constraint checks, limit case and break-even brackets. |
 | `src/data_loader.py` | `load_community("base", day="d1")` loads the 16 members and the supplied contract. |
 | `src/q1_model.py` | `add_appliances` implements common load, PV and battery constraints; `solve_individual(member)` solves R; `solve_individual(member, contract)` solves I; `solve_community(com)` solves C and extracts the hourly balance duals, external meter cost and individual schedules. Includes cost breakdown, flexibility and congestion metric functions. |
 | `src/q1_model_sensitivity_analysis.py` | Re-evaluates I and C with one contract term varied at a time; uses a deep copy of the input data and scales aggregate and individual caps consistently. Reports cost, benefit, peak, exceedance, congested hours and refined capacity/penalty break-even intervals. |
@@ -474,43 +476,15 @@ The same member appliance constraints are used by R, I and C. All Q1 models are 
 
 ### 9.2 Reproducing the base case and experiments
 
-From the repository root, after completing Section 1, install the additional plotting dependencies if they are not already installed:
+Run from the repository root, after completing Section 1:
 
 ```bash
-python -m pip install plotly kaleido
+python run_q1.py
 ```
 
-For Kaleido versions requiring Chrome, install a compatible Chrome/Chromium browser or use `plotly_get_chrome`. Numerical scripts do not require Plotly's image-export backend.
+This single command solves R/I/C, exports the base-case tables, hourly schedules, settlement, validation and three sensitivity experiments (including refined break-even brackets), and generates the report's Plotly figures. Base-case tables and figures use the same solutions. The validation checks fail explicitly if residuals exceed 1e-6. A valid academic Gurobi licence and a working Plotly/Kaleido static-image backend are required. If Kaleido requests Chrome, install a compatible browser or run `plotly_get_chrome`.
 
-```bash
-# Base-case economic costs, cost components, individual R/I costs and class flexibility
-python src/q1_model.py
-
-# Capacity and penalty sweeps, refined break-even intervals, base and 90% discount cases
-python src/q1_model_sensitivity_analysis.py
-
-# Dual settlement, IR, constraint/settlement/limit-case validation,
-# base-case congestion and class flexibility under varying capacity
-python src/q1_settlement.py
-
-# All Plotly figures, including the full discount sweep
-python src/q1_figures.py
-
-# Supplementary figures and exact member settlement CSV (without extra sweeps)
-python src/plots_q1.py --day d1 --no-sweeps
-```
-
-The numerical sensitivity script defines reusable `sensitivity_analysis` and `find_break_even` functions. Its finer discount sweep is not enabled by default; the following command invokes the existing functions to print the full discount table and refine the C break-even bracket (the module also executes its standard sweeps on import):
-
-```bash
-python -c "import sys; sys.path.insert(0,'src'); from q1_model_sensitivity_analysis import sensitivity_analysis,find_break_even; rows={b:sensitivity_analysis(tariff=b) for b in [0,.25,.5,.75,.9,.99]}; print('Discount sweep:',rows); fine={k/1000000:sensitivity_analysis(tariff=k/1000000) for k in range(483800,483811)}; print('C discount break-even bracket:',find_break_even(fine,'C'))"
-```
-
-Independent five-component objective reconstruction (in addition to the settlement accounting check in `q1_settlement.py`):
-
-```bash
-python -c "import sys; sys.path.insert(0,'src'); from q1_model import solve_community,community_cost_breakdown; from data_loader import load_community; c=load_community('base',day='d1'); r=solve_community(c); v=sum(community_cost_breakdown(c,r).values()); print('Reconstructed:',v,'Solver:',r['cost'],'Residual:',abs(v-r['cost'])); assert abs(v-r['cost'])<1e-6"
-```
+Legacy entry points remain available: `python src/q1_model.py`, `python src/q1_model_sensitivity_analysis.py`, `python src/q1_settlement.py` and `python src/q1_figures.py` (the last is the complete report run). The supplementary Matplotlib analysis can be run with `python src/plots_q1.py --day d1 --no-sweeps`; it is not required for the Plotly report figures.
 
 ### 9.3 Settings and expected results
 
@@ -542,12 +516,12 @@ The Plotly script writes PNG files in `results/q1/figures/`:
 | Aggregate imports | `q1_import_profiles.png` |
 | Cost composition | `q1_cost_breakdown.png` |
 | Member economic benefits | `q1_individual_benefits.png` |
-| Benefits and hourly manager budget | `03_individual_benefits_budget.png` |
+| Benefits and hourly manager budget | `03_individual_benefits_budget.png`, `q1_individual_benefits_budget.png` |
 | Hourly internal prices | `q1_internal_prices.png` |
 | Discount cost / exceedance | `q1_discount_sensitivity_tariffs.png`, `q1_discount_sensitivity_exceedance.png` |
 | Capacity cost / exceedance | `q1_capacity_sensitivity.png`, `q1_capacity_sensitivity_exceedance.png` |
 | Penalty cost / exceedance | `q1_penalty_sensitivity.png`, `q1_penalty_sensitivity_exceedance.png` |
-| Flexibility by class and cap | `q1_flexibility.png` (report copy may be named `q1_energy_shifted.png`) |
+| Flexibility by class and cap | `q1_flexibility.png`, `q1_energy_shifted.png` |
 | Hourly signed class load deviations | `q1_hourly_load_deviation.png` |
 
-The supplementary Matplotlib script writes `results/q1/d1/settlement_C.csv` and F1–F6 figures; F6 is the alternative combined settlement plot. The numerical scripts print the values used in the report tables. Regenerate figures and compare tables against the printed results before submission. The commands above identify the current implementation entry points; the final solver runs and resulting figure contents must be checked in the licensed environment.
+The complete run additionally writes `q1_flexibility_base.png` and `q1_input_profiles.png`. Numerical tables are saved to `results/q1/tables/`: `base_case.csv`, `member_dispatch.csv`, `settlement.csv`, `settlement_by_asset.csv`, `manager_budget.csv`, `hourly_profiles.csv`, `flexibility_base.csv`, `hourly_flexibility.csv`, `flexibility_capacity.csv`, `validation.csv`, three coarse sweeps, four refined sweeps and `break_even.csv`. The supplementary Matplotlib script writes `results/q1/d1/settlement_C.csv` and F1–F6. Compare the newly generated report numbers and figures before submission; alternative LP optima may give different schedules and duals at equal cost.
