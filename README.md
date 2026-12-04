@@ -74,11 +74,11 @@ data/
   preference_uncertainty_params.json   Question 3: uncertainty about the members' preference parameters
   community_base_case.png/.svg, setup_R.png/.svg, setup_I.png/.svg   Figures 1-3 of the assignment (reference, individual contracts, community contract; schematic)
   fig_q3_scenarios.png/.svg    Figure 4 of the assignment (how the scenarios of Question 3 are generated)
-results/                       Written by your code (git-ignored)
+results/                       Experiment outputs, including saved numerical results and figures
 requirements.txt, environment.yaml, .gitignore
 ```
 
-No model code is shipped. Your Assignment 1 code base - the `FlexibleConsumerModel` built on `InputData`,
+The original starter package did not ship model code. The implemented models and experiment commands are documented in Sections 6–9. The Assignment 1 code base - the `FlexibleConsumerModel` built on `InputData`,
 your scenario helpers and your plotting - is the natural starting point: every member of the community
 *is* an Assignment 1 consumer, loaded into the same `InputData` class (Section 4). Build the community
 models of the assignment (R, I, C, DP, ...) as one parametrized class with switches rather than as copies,
@@ -416,3 +416,138 @@ with alpha (x_t <= p_max + a + alpha + 1) so that it never cuts the useful price
 **Running on the DTU HPC.** Each command above was submitted as one LSF job (`bsub < job.sh` with
 `module load gurobipy/gurobi-13.0.0-python-3.12.16`, 8 cores, 4 GB, wall time 10 h); the job script is not needed to
 reproduce the results with `--reuse`.
+
+## 8. Question 2 - dynamic pricing
+
+### 8.1 Files
+
+| File | What it does |
+|---|---|
+| `src/models_q2.py` | `DynamicPricingModel`: optimistic single-level reformulation of the bilevel pricing problem. Member LPs are represented by KKT conditions (big-M complementarity); payments are linearised using strong duality. Switches: `require_bb`, `require_ir`, `soft_ir`, `differentiated_prices`. |
+| `src/plots_q2.py` | Produces the numerical summaries and figures G1–G6 (posted prices versus duals, import versus cap, efficiency costs, member gains, heatmaps and contract sensitivity). |
+| `run_q2.py` | Example script for the three mandatory steps (cap only, +BB, +BB+hard IR), followed by an illustrative soft-IR discount sweep and member cost output. |
+
+### 8.2 Reproducing the results
+
+Run from the repository root with a valid Gurobi licence. The base case uses day `d1`; IR is against model I.
+
+```bash
+# Core three-step protocol, illustrative discount sensitivity and member costs
+python run_q2.py
+
+# Base-case figures G1–G5 and CSV summaries (five pricing variants)
+python src/plots_q2.py --day d1 --time-limit 300
+
+# Reported cap-tightness experiment (G6): f = 1.3 is the base case
+python src/plots_q2.py --day d1 --sweep f --values 1.0 1.3 1.6 2.0 --time-limit 300
+
+# Additional discount experiment
+python src/plots_q2.py --day d1 --sweep beta --values 0.0 0.2 0.4 0.6 0.8 --time-limit 300
+```
+
+Expected base-case welfare costs from the saved `results/q2/d1/summary_q2.csv`:
+
+| Variant | Cost (DKK/day) | Achieved relative MIP gap |
+|---|---:|---:|
+| DP (cap only) | 372.162 | 0% |
+| DP + budget balance | 372.184 | 0.00585% |
+| DP + BB + hard IR | 373.782 | 0.4333% |
+
+The target MIP gap is 1e-4 (0.01%). The saved hard-IR result is a feasible incumbent from a time-limited run, not a proof of global optimality at the target gap. Different solver versions, time limits and hardware may yield different incumbents, duals or prices. Check solver status, gap and ex-post budget and IR checks before interpreting results. The example script's soft-IR loop uses the base-case individual benchmarks; use the parameterised plotting sweep for comparisons with recomputed benchmarks at each contract setting.
+
+Outputs from `plots_q2.py` are written to `results/q2/d1/`: G*.png/.pdf, `summary_q2.csv`, `members_q2.csv` and `sweep_<parameter>_q2.csv` for the chosen sensitivity.
+
+## 9. Question 1 - Is the community worth forming?
+
+### 9.1 Files and model mapping
+
+| File | What it does |
+|---|---|
+| `src/data_loader.py` | `load_community("base", day="d1")` loads the 16 members and the supplied contract. |
+| `src/q1_model.py` | `add_appliances` implements common load, PV and battery constraints; `solve_individual(member)` solves R; `solve_individual(member, contract)` solves I; `solve_community(com)` solves C and extracts the hourly balance duals, external meter cost and individual schedules. Includes cost breakdown, flexibility and congestion metric functions. |
+| `src/q1_model_sensitivity_analysis.py` | Re-evaluates I and C with one contract term varied at a time; uses a deep copy of the input data and scales aggregate and individual caps consistently. Reports cost, benefit, peak, exceedance, congested hours and refined capacity/penalty break-even intervals. |
+| `src/q1_settlement.py` | Calculates dual settlement payments, IR against R and I, manager surplus, balance and appliance residuals, exceedance and settlement consistency, centralized limit case, congestion metrics and flexibility by class. |
+| `src/q1_figures.py` | Plotly figures for base-case costs, imports, individual benefits, hourly manager budget, internal prices, sensitivity sweeps and flexibility. |
+| `src/plots_q1.py` | Supplementary Matplotlib analysis and figures F1–F8, including the member-by-member settlement CSV. Optional F9 joint discount-cap map. |
+
+The same member appliance constraints are used by R, I and C. All Q1 models are continuous LPs solved with Gurobi; the solver must return an optimal status before extracting the primal and dual results. No input JSON files need to be modified.
+
+### 9.2 Reproducing the base case and experiments
+
+From the repository root, after completing Section 1, install the additional plotting dependencies if they are not already installed:
+
+```bash
+python -m pip install plotly kaleido
+```
+
+For Kaleido versions requiring Chrome, install a compatible Chrome/Chromium browser or use `plotly_get_chrome`. Numerical scripts do not require Plotly's image-export backend.
+
+```bash
+# Base-case economic costs, cost components, individual R/I costs and class flexibility
+python src/q1_model.py
+
+# Capacity and penalty sweeps, refined break-even intervals, base and 90% discount cases
+python src/q1_model_sensitivity_analysis.py
+
+# Dual settlement, IR, constraint/settlement/limit-case validation,
+# base-case congestion and class flexibility under varying capacity
+python src/q1_settlement.py
+
+# All Plotly figures, including the full discount sweep
+python src/q1_figures.py
+
+# Supplementary figures and exact member settlement CSV (without extra sweeps)
+python src/plots_q1.py --day d1 --no-sweeps
+```
+
+The numerical sensitivity script defines reusable `sensitivity_analysis` and `find_break_even` functions. Its finer discount sweep is not enabled by default; the following command invokes the existing functions to print the full discount table and refine the C break-even bracket (the module also executes its standard sweeps on import):
+
+```bash
+python -c "import sys; sys.path.insert(0,'src'); from q1_model_sensitivity_analysis import sensitivity_analysis,find_break_even; rows={b:sensitivity_analysis(tariff=b) for b in [0,.25,.5,.75,.9,.99]}; print('Discount sweep:',rows); fine={k/1000000:sensitivity_analysis(tariff=k/1000000) for k in range(483800,483811)}; print('C discount break-even bracket:',find_break_even(fine,'C'))"
+```
+
+Independent five-component objective reconstruction (in addition to the settlement accounting check in `q1_settlement.py`):
+
+```bash
+python -c "import sys; sys.path.insert(0,'src'); from q1_model import solve_community,community_cost_breakdown; from data_loader import load_community; c=load_community('base',day='d1'); r=solve_community(c); v=sum(community_cost_breakdown(c,r).values()); print('Reconstructed:',v,'Solver:',r['cost'],'Residual:',abs(v-r['cost'])); assert abs(v-r['cost'])<1e-6"
+```
+
+### 9.3 Settings and expected results
+
+The base case is day `d1`, with 24 one-hour periods, 16 members, discount 0.75, penalty 10 DKK/kWh and aggregate cap 9.39 kW. The terminal battery SOC equals its initial SOC (1 kWh for battery owners). The cap is soft; the exceedance penalty replaces the discounted import tariff above the cap.
+
+| Model | Daily economic cost (DKK) | Peak import (kW) | Total aggregate exceedance (kWh) | Congested hours |
+|---|---:|---:|---:|---:|
+| R | 398.24 | 27.60 | 66.30 | 9 |
+| I | 480.13 | 11.08 | 4.29 | 3 |
+| C | 372.16 | 9.39 | 0 | 0 |
+
+Congested hours use a tolerance of 1e-4 kW; appliance validation uses 1e-6. R is evaluated against the cap for comparison, not constrained by it. The individual billed exceedance and aggregate exceedance are distinct. LP degeneracy may produce alternative dispatch or dual solutions at the same optimal objective; compare figures and their corresponding numerical results from the same run.
+
+| Experiment | Values varied (all other parameters at base case) |
+|---|---|
+| Discount | 0, 0.25, 0.5, 0.75, 0.9, 0.99 |
+| Aggregate and individual cap multiplier relative to base | 0.5, 0.75, 1, 1.25, 1.5, 2 |
+| Penalty (DKK/kWh) | 0.25, 0.5, 1, 2, 5, 10, 15, 20 |
+| Refined break-even sweeps | Discount near 0.483803; C cap 0.75–1.00 and I cap 1.25–1.50 times the base cap, step 0.01; I penalty 1–2, step 0.05 |
+
+Expected settlement: net receipts 342.77 DKK/day, external meter cost 179.00, manager surplus 163.77; IR against R: 3/16, I: 8/16, both: 3/16. The centralized limit case with no cap, full tariffs and separate member metering reproduces R at 398.241694 DKK/day.
+
+### 9.4 Figure and table outputs
+
+The Plotly script writes PNG files in `results/q1/figures/`:
+
+| Result | Generated filename |
+|---|---|
+| Aggregate imports | `q1_import_profiles.png` |
+| Cost composition | `q1_cost_breakdown.png` |
+| Member economic benefits | `q1_individual_benefits.png` |
+| Benefits and hourly manager budget | `03_individual_benefits_budget.png` |
+| Hourly internal prices | `q1_internal_prices.png` |
+| Discount cost / exceedance | `q1_discount_sensitivity_tariffs.png`, `q1_discount_sensitivity_exceedance.png` |
+| Capacity cost / exceedance | `q1_capacity_sensitivity.png`, `q1_capacity_sensitivity_exceedance.png` |
+| Penalty cost / exceedance | `q1_penalty_sensitivity.png`, `q1_penalty_sensitivity_exceedance.png` |
+| Flexibility by class and cap | `q1_flexibility.png` (report copy may be named `q1_energy_shifted.png`) |
+| Hourly signed class load deviations | `q1_hourly_load_deviation.png` |
+
+The supplementary Matplotlib script writes `results/q1/d1/settlement_C.csv` and F1–F6 figures; F6 is the alternative combined settlement plot. The numerical scripts print the values used in the report tables. Regenerate figures and compare tables against the printed results before submission. The commands above identify the current implementation entry points; the final solver runs and resulting figure contents must be checked in the licensed environment.
