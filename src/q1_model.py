@@ -4,6 +4,7 @@ import numpy as np
 from data_loader import load_community
 
 def add_appliances(model, member, T):
+    """Create the load, PV, deviation and battery variables and constraints."""
     Load = model.addVars(T, lb={t: member.load_lower_kWh[t] for t in T}, ub={t: member.load_upper_kWh[t] for t in T}, 
                         vtype=GRB.CONTINUOUS, name="Load") # created a dictionary for the lower bound and upper bound
     model.addConstr(gp.quicksum(Load[t] for t in T) >= member.min_daily_energy_kWh, name="Daily_minimum") # The constraint for load needing to be above the min
@@ -31,7 +32,8 @@ def add_appliances(model, member, T):
         model.addConstr(Deviation[t] >= member.reference_load[t] - Load[t])
     return Load, PV, Deviation, Charge, Discharge, SOC
 
-def solve_individual(member, contract=None): 
+def solve_individual(member, contract=None):
+    """Solve model R without a contract, or I with an individual contract.""" 
     T = range(24) # Range for the 24 hours
     model = gp.Model("Reference")
     model.Params.OutputFlag = 0 # turns solver messages off
@@ -79,6 +81,7 @@ def solve_individual(member, contract=None):
         "exceedance": np.array([Exceedance[t].X for t in T])}
 
 def solve_community(com):
+    """Solve model C and return primal schedules and internal dual prices."""
     T = range(24)
     # Create one shared model for all community members.
     model = gp.Model("Community")
@@ -222,55 +225,8 @@ def flexibility_analysis(com, results):
 
     return flexibility
 
-if __name__ == "__main__":
-    com = load_community("base", day="d1")
-    cap = com.contract.capacity_limit_kW
-    results_R = {}
-    results_I = {}
-    for member in com.members:
-        results_R[member.consumer_id] = solve_individual(member)
-        results_I[member.consumer_id] = solve_individual(member, com.contract)
-    results_C = solve_community(com)
-
-    total_R = sum(r["cost"] for r in results_R.values())
-    total_I = sum(r["cost"] for r in results_I.values())
-    total_C = results_C["cost"]
-    aggregate_R = np.zeros(24)
-    aggregate_I = np.zeros(24)
-    for result in results_R.values():
-        aggregate_R += result["import"]
-    for result in results_I.values():
-        aggregate_I += result["import"]
-    aggregate_C = results_C["import"]
-    breakdown_R = individual_cost_breakdown(com, results_R)
-    breakdown_I = individual_cost_breakdown(com, results_I, com.contract)
-    breakdown_C = community_cost_breakdown(com, results_C)
-    energy_cost_R = 0
-
-    flexibility_R = flexibility_analysis(com, results_R)
-    flexibility_I = flexibility_analysis(com, results_I)
-    flexibility_C = flexibility_analysis(com, results_C["members"])
-
-    print("Total R:", total_R)
-    print("Total I:", total_I)
-    print("Total C:", total_C)
-    print("\nIndividual consumer costs:")
-    print(f"{'Consumer':<12} {'R':>12} {'I':>12}")
-    print("R:", breakdown_R)
-    print("I:", breakdown_I)
-    print("C:", breakdown_C)
-    print("R flexibility:", flexibility_R)
-    print("I flexibility:", flexibility_I)
-    print("C flexibility:", flexibility_C)
-
-    for member in com.members:
-        i = member.consumer_id
-
-        print(f"{i:<12} "
-            f"{results_R[i]['cost']:>12.6f} "
-            f"{results_I[i]['cost']:>12.6f}")
-
 def congestion_metrics(aggregate, cap):
+    """Evaluate gross aggregate imports against the cap, with a 1e-4 kW tolerance."""
     # array of 24 aggregates
     peak = np.max(aggregate)
     peak_hour = np.argmax(aggregate)
@@ -290,13 +246,34 @@ def congestion_metrics(aggregate, cap):
         "congested_hours": congested_hours}
 
 
+def solve_base_case(com):
+    """Solve the reference, individual-contract and community cases."""
+    results_R = {}
+    results_I = {}
+    for member in com.members:
+        i = member.consumer_id
+        results_R[i] = solve_individual(member)
+        results_I[i] = solve_individual(member, com.contract)
+    results_C = solve_community(com)
+    return results_R, results_I, results_C
+
+
+def main():
+    """Compute and save the base-case economic and congestion tables."""
+    from pathlib import Path
+    from q1_outputs import export_base_summary
+
+    com = load_community("base", day="d1")
+    results_R, results_I, results_C = solve_base_case(com)
+
+    breakdown_R = individual_cost_breakdown(com, results_R)
+    breakdown_I = individual_cost_breakdown(com, results_I, com.contract)
+    breakdown_C = community_cost_breakdown(com, results_C)
+
+    folder = Path(__file__).resolve().parent.parent / "results" / "q1" / "tables"
+    export_base_summary(folder, com, results_R, results_I, results_C,
+                        breakdown_R, breakdown_I, breakdown_C)
+
 
 if __name__ == "__main__":
-    congestion_R = congestion_metrics(aggregate_R, cap)
-    congestion_I = congestion_metrics(aggregate_I, cap)
-    congestion_C = congestion_metrics(aggregate_C, cap)
-
-# print(f"Percentage peak reduction of I relative to R is: {(congestion_R['peak'] - congestion_I['peak']) / congestion_R['peak'] * 100}")
-# print(f"Percentage peak reduction of C relative to R is: {(congestion_R['peak'] - congestion_C['peak']) / congestion_R['peak'] * 100}")
-
-
+    main()

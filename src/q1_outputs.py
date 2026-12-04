@@ -132,8 +132,8 @@ def limit_case_cost(com):
     return value
 
 
-def export_base(folder,com,R,I,C,breakdown_R,breakdown_I,breakdown_C):
-    """Export all base-case tables, hourly schedules and residual checks."""
+def export_base_summary(folder,com,R,I,C,breakdown_R,breakdown_I,breakdown_C):
+    """Export base-case costs, congestion metrics and flexibility by class."""
     cap = com.contract.capacity_limit_kW
     aggregate = {"R":sum(r["import"] for r in R.values()),
                  "I":sum(r["import"] for r in I.values()),"C":C["import"]}
@@ -153,6 +153,24 @@ def export_base(folder,com,R,I,C,breakdown_R,breakdown_I,breakdown_C):
     write_rows(folder,"base_case.csv",summary)
     for row in summary:
         print(row)
+
+    write_rows(folder,"individual_costs.csv",[
+        {"member":m.consumer_id,
+         "cost_R_DKK":R[m.consumer_id]["cost"],
+         "cost_I_DKK":I[m.consumer_id]["cost"],
+         "local_cost_C_DKK":C["local_cost"][m.consumer_id]}
+        for m in com.members])
+    write_rows(folder,"flexibility_base.csv",[
+        {"model":X,"class":k,"shifted_kWh":v}
+        for X,dispatch in schedules.items() for k,v in flexibility_analysis(com,dispatch).items()])
+    return aggregate, costs, breakdown, schedules
+
+
+def export_base(folder,com,R,I,C,breakdown_R,breakdown_I,breakdown_C):
+    """Export base-case tables, settlement, hourly schedules and residual checks."""
+    cap = com.contract.capacity_limit_kW
+    aggregate, costs, breakdown, schedules = export_base_summary(
+        folder,com,R,I,C,breakdown_R,breakdown_I,breakdown_C)
     price = C["dual_price"]
     a = (1-com.contract.tariff_discount_ratio)*com.import_tariff
     b = (1-com.contract.tariff_discount_ratio)*com.export_tariff
@@ -222,9 +240,6 @@ def export_base(folder,com,R,I,C,breakdown_R,breakdown_I,breakdown_C):
          "C_exceedance_kWh":C["exceedance"][t],"net_receipts_DKK":payments[t],
          "external_cost_DKK":meter[t],"manager_surplus_DKK":payments[t]-meter[t]}
         for t in range(24)])
-    write_rows(folder,"flexibility_base.csv",[
-        {"model":X,"class":k,"shifted_kWh":v}
-        for X,dispatch in schedules.items() for k,v in flexibility_analysis(com,dispatch).items()])
     write_rows(folder,"hourly_flexibility.csv",[
         {"model":X,"class":cl,"hour":t,
          "net_deviation_kWh":sum(dispatch[m.consumer_id]["load"][t]-m.reference_load[t]
@@ -250,6 +265,18 @@ def export_base(folder,com,R,I,C,breakdown_R,breakdown_I,breakdown_C):
     checks["settlement_accounting"] = abs(budget["total_settlement_DKK"]-surplus-costs["C"])
     checks["meter_reconstruction"] = abs(np.sum(meter)-C["meter_cost"])
     checks["congestion_rent"] = abs(surplus-np.sum(mu*cap))
+    # A binding cap need not have a strictly positive multiplier.
+    checks["price_dual_feasibility"] = float(max(
+        np.max(np.maximum(com.energy_price-b-price,0)),
+        np.max(np.maximum(price-com.energy_price-a-mu,0)),
+        np.max(np.maximum(-mu,0)),
+        np.max(np.maximum(mu-(alpha-a),0))))
+    checks["meter_complementarity"] = float(max(
+        max_abs(C["import"]*(com.energy_price+a-price+mu)),
+        max_abs(C["export"]*(price-com.energy_price+b)),
+        max_abs(C["exceedance"]*(alpha-a-mu)),
+        max_abs(mu*(C["import"]-C["exceedance"]-cap))))
+
     limit = limit_case_cost(com)
     checks["centralized_limit_case"] = abs(limit-costs["R"])
     write_rows(folder,"validation.csv",[{"test":k,"residual":v,"tolerance":TOL,"passed":v<=TOL} for k,v in checks.items()])
@@ -266,7 +293,7 @@ def export_sweep(folder,parameter,rows):
     write_rows(folder,f"sweep_{parameter}.csv",[{k:v for k,v in r.items() if k!="members"} for r in rows])
 
 
-def export_break_even(folder,experiments,reference_cost,base_cap):
+def export_break_even(folder,experiments,reference_cost,base_cap,filename="break_even.csv"):
     """Identify sign-changing sampled brackets."""
     out = []
     for name,X,rows in experiments:
@@ -283,6 +310,6 @@ def export_break_even(folder,experiments,reference_cost,base_cap):
             out.append({"experiment":name,"model":X,"lower":scale*lo["parameter"],
                         "upper":scale*hi["parameter"],"unit":unit,
                         "cost_lower_DKK":lo[f"cost_{X}"],"cost_upper_DKK":hi[f"cost_{X}"]})
-    write_rows(folder,"break_even.csv",out)
+    write_rows(folder,filename,out)
     for row in out:
         print("Break-even:",row)
