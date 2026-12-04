@@ -357,36 +357,62 @@ Outputs: `results/q3/prices/*.json` (prices, objective, best bound, gap, solve t
 
 ### 7.1 Models
 
-The risk-aware models are switches of the same `PricingModel` (`src/pricing.py`), on the same scenario sets, warm-started
-from SDP^E(N). Z_s = community cost in scenario s (DSO cost + disutility + PV cost); a *violation* in scenario s = the
-manager in deficit OR at least one member worse off than in its outside option.
+The risk-aware models are switches of the same `PricingModel` (`src/pricing.py`), solved on the same scenario sets as
+section 6 and warm-started from SDP^E(N) (each value of a sweep starts from the previous, less protective, solution).
+Z_s = community cost in scenario s (DSO cost + disutility + PV cost); V_s = DKK missing in scenario s (members' losses
+against their outside option + the manager's deficit); a scenario is *violated* when V_s > 0.
 
-| Model | Switch | What it protects against | Parameter | Extra size |
+| Model | Family (`--family`) | Switch | What it protects against | Parameter |
 |---|---|---|---|---|
-| SDP^E (base) | `mode="expectation"` | - (BB and IR in expectation) | - | - |
-| SDP^CVaR | `risk_weight=w` | the tail of the cost: min (1-w) E[Z] + w CVaR_alpha[Z] (Rockafellar-Uryasev) | w in [0, 1], `cvar_alpha` | N + 1 continuous |
-| SDP^CC | `mode="chance"` | the **frequency** of violations: no deficit and IR for every member in >= 1 - eps of the scenarios (Gurobi indicator constraints), on top of the expectation | eps; `cc_scope` joint / individual | N binaries (joint), 17 N (individual) |
-| SDP^CVaR-c | `mode="cvar_ir"` | the **magnitude** of violations: CVaR_{1-eps} of the DKK missing (IR losses + deficit) <= delta | delta (DKK), eps = tail share | about 18 N continuous, no binary |
-| SDP^ES | `mode="every_scenario"` | every in-sample violation (limit case) | - | - |
+| SDP^E (base) | - | `mode="expectation"` | - (budget balance and IR in expectation) | - |
+| SDP^CVaR | `cvar` | `risk_weight=w` | the tail of the cost: (1-w) E[Z] + w CVaR_0.9[Z] | w |
+| SDP^pen | `pen` | `mode="penalty"` | E[Z] + rho E[V]: soft protection, always feasible | rho |
+| SDP^CC | `cc` | `mode="chance"` | no deficit and IR in >= 1-eps of the scenarios (joint, indicator constraints) | eps |
+| SDP^CC,IR | `cc_ir` | `mode="chance", cc_targets="ir"` | IR only in >= 1-eps of the scenarios | eps |
+| SDP^CVaR-c | `cvar_ir` | `mode="cvar_ir"` | CVaR_{1-eps}(V) <= delta: magnitude of the violations | delta (eps = tail share) |
+| SDP^ES | `es` | `mode="every_scenario"` | budget balance and IR in every scenario (feasibility test) | - |
 
-Limit cases (validated on a 2-member community): w = 0, eps = 1 and a large delta give SDP^E; eps = 0 and delta = 0 give
-SDP^ES; with the expected scenario only, every variant gives DP. The chance constraint is put on budget balance and IR, not
-on the cap: the cap is soft (penalty alpha in the objective), so its risk is already in the CVaR of the cost.
+Limit cases (validated on a 2-member community): w = 0, eps = 1, rho = 0 and a large delta give SDP^E; eps = 0, delta = 0
+and a large rho give SDP^ES; with the expected scenario only, every variant gives DP.
 
 ### 7.2 Reproducing the results
 
+**Fast reproduction (minutes, no solver run).** The prices of every solved model are saved in `results/q3/prices/`.
+Running the commands below with `--reuse` loads these prices and only re-evaluates them in and out of sample, which
+reproduces every number and figure of the report exactly. Without `--reuse`, the models are re-solved: the runs stop at
+their time limit, so the prices found (and the numbers) can differ slightly with the hardware. Runs that found no solution
+are re-attempted even with `--reuse` (up to their time limit).
+
+**Experiments of the report** (DTU HPC, LSF, 8 cores, Gurobi 13.0.0, in-sample seed 1, out-of-sample seed 1001):
+
 ```bash
-# sensitivity of each family on its protection parameter (same in/out-of-sample sets as section 6; --reuse keeps DP and SDP^E)
-python q3_run.py risk --family cvar    --values 0.25,0.5,0.75,1 --n 10 --time-limit 1800 --reuse
-python q3_run.py risk --family cc      --values 0.3,0.2,0.1,0   --n 10 --time-limit 1800 --reuse
-python q3_run.py risk --family cvar_ir --values 5,2,1,0 --epsilon 0.2 --n 10 --time-limit 1800 --reuse
-# recommendation: penalty alpha x uncertainty kappa (cross design around alpha = 10, kappa = 2; new scenario sets per kappa)
-python q3_run.py recommend --alphas 5,10,20 --kappas 2,8,32 --n 5 --rec-models DP,SDPE,CVaR:0.5,CC:0.2 --time-limit 900 --reuse
-python -m src.q3_risk_figures --variant bb_ir --n 10 --rec-n 5     # figures and tables -> results/q3/figures/q3r_*
+# N = 5: one sweep per family (sensitivity study, Table and Figure q3r_sensitivity)
+python q3_run.py risk --family cvar    --values 0.25,0.5,1      --n 5 --time-limit 1200 --reuse
+python q3_run.py risk --family pen     --values 0.5,1,2,5,10    --n 5 --time-limit 1200 --reuse
+python q3_run.py risk --family cc      --values 0.4,0.2,0       --n 5 --time-limit 1800 --mip-focus 1 --norel 300 --reuse
+python q3_run.py risk --family cc_ir   --values 0.4,0.2,0       --n 5 --time-limit 2400 --mip-focus 1 --norel 600 --reuse
+python q3_run.py risk --family cvar_ir --values 5,2,0 --epsilon 0.2 --n 5 --time-limit 1800 --mip-focus 1 --norel 300 --reuse
+python q3_run.py risk --family es      --values 0               --n 5 --time-limit 3600 --mip-focus 1 --norel 600 --reuse
+# N = 10 (rows N = 10 of the results table)
+python q3_run.py risk --family pen     --values 1,2,5           --n 10 --time-limit 2400 --reuse
+python q3_run.py risk --family cc_ir   --values 0.3,0.2,0.1,0   --n 10 --time-limit 3600 --mip-focus 1 --norel 600 --reuse
+# recommendation: penalty alpha x uncertainty kappa (cross design around alpha = 10, kappa = 2), Table q3-grid
+python q3_run.py recommend --alphas 5,10,20 --kappas 2,8,32 --n 5 --rec-models DP,SDPE,CVaR:0.5 --time-limit 900 --mip-focus 1 --norel 300 --reuse
+python q3_run.py recommend --alphas 5,10,20 --kappas 2,8,32 --n 5 --rec-models DP,SDPE,CVaR:0.5,Pen:2 --time-limit 1800 --reuse
+# figures and tables of the report -> results/q3/figures/q3r_*.pdf, risk_summary.csv, recommendation.csv
+python -m src.q3_risk_figures --variant bb_ir --n 5 --rec-n 5
 ```
 
-Outputs: `results/q3/risk/<variant>_N<N>/sweep_<family>.csv` (one row per model: in-sample targeted and out-of-sample
-achieved E[cost], CVaR90[cost], P(violation), E[shortfall], gap, solve time), `dist_<model>_<sample>.csv` (per scenario),
-`members_<model>.csv` (IR per member); `results/q3/recommend/<variant>_N<N>/grid.csv`; scenario sets for kappa != 2 under
-`results/q3/scenarios/kappa<k>_d1_*.json` (seeds 1 and 1001, as the base sets). In the recommendation runs the price bound
-is raised with alpha (x_t <= p_max + a + alpha + 1) so that it never cuts the useful prices.
+The second `recommend` command reuses DP, SDP^E and SDP^CVaR of the first one and solves SDP^pen only; it writes the final
+`grid.csv`. `python -m src.q3_risk_figures --n 10` writes the N = 10 figures to `results/q3/figures/N10/` (not in the report).
+
+**Outputs.** `results/q3/risk/<variant>_N<N>/sweep_<family>.csv` (one row per model: status, MIP gap, solve time, binaries,
+in-sample targeted and out-of-sample achieved E[cost], CVaR90[cost], P(violation), P(deficit), P(any IR violated),
+E[shortfall], penalty paid), `dist_<model>_<sample>.csv` (one row per scenario), `members_<model>.csv` (IR per member);
+`results/q3/recommend/<variant>_N<N>/grid.csv`; scenario sets for kappa = 8 and 32 under
+`results/q3/scenarios/kappa<k>_d1_*.json` (same seeds as the base sets). In the recommendation runs the price bound is raised
+with alpha (x_t <= p_max + a + alpha + 1) so that it never cuts the useful prices.
+
+**Running on the DTU HPC.** Each command above was submitted as one LSF job (`bsub < job.sh` with
+`module load gurobipy/gurobi-13.0.0-python-3.12.16`, 8 cores, 4 GB, wall time 10 h); the job script is not needed to
+reproduce the results with `--reuse`.

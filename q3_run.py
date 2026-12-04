@@ -264,7 +264,7 @@ def cmd_recommend(args):
                 r, x_e = run_and_evaluate(com, sets, f"{pre}_SDPE", args, args.n, dict(NEUTRAL, **bounds), x_dp, folder,
                                           oos_only=True)
             else:
-                key = {"CVaR": "cvar", "CC": "cc", "CVaRc": "cvar_ir"}[fam]
+                key = {"CVaR": "cvar", "CC": "cc", "CVaRc": "cvar_ir", "Pen": "pen", "CCir": "cc_ir"}[fam]
                 prefix, param, fixed = FAMILIES[key]
                 extra = dict(fixed, **{param: float(val)}, **bounds)
                 if key == "cvar_ir":

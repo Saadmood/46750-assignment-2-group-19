@@ -1,5 +1,6 @@
 import numpy as np
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 from copy import deepcopy
 from pathlib import Path
 from data_loader import load_community
@@ -134,6 +135,73 @@ b = (
     (1 - com.contract.tariff_discount_ratio)
     * com.export_tariff
 )
+
+# Individual rationality and hourly manager budget in one figure.
+# Internal payments are signed: net exporters receive money.
+hourly_payments = sum(
+    internal_prices * result_C["net"][i]
+    for i in consumer_ids
+)
+
+alpha = com.contract.penalty_DKK_per_kWh
+
+hourly_meter_cost = (
+    (com.energy_price + a) * result_C["import"]
+    - (com.energy_price - b) * result_C["export"]
+    + (alpha - a) * result_C["exceedance"]
+)
+
+hourly_surplus = hourly_payments - hourly_meter_cost
+
+total_payments = np.sum(hourly_payments)
+meter_cost = np.sum(hourly_meter_cost)
+manager_surplus = np.sum(hourly_surplus)
+
+# Verify the hourly reconstruction against the optimized meter cost.
+assert np.isclose(meter_cost, result_C["meter_cost"], atol=1e-6, rtol=0)
+assert np.isclose(manager_surplus, total_payments - meter_cost,
+                  atol=1e-6, rtol=0)
+
+fig = make_subplots(
+    rows=2,
+    cols=1,
+    row_heights=[0.6, 0.4],
+    vertical_spacing=0.20,
+    subplot_titles=(
+        "Individual rationality under dual settlement",
+        f"Manager budget: receipts {total_payments:.2f} DKK | "
+        f"external cost {meter_cost:.2f} DKK | "
+        f"surplus {manager_surplus:.2f} DKK"
+    )
+)
+
+fig.add_bar(
+    x=consumer_ids, y=benefits_R,
+    name="Benefit against R", row=1, col=1
+)
+fig.add_bar(
+    x=consumer_ids, y=benefits_I,
+    name="Benefit against I", row=1, col=1
+)
+fig.add_hline(y=0, line_color="black", line_width=1, row=1, col=1)
+
+fig.add_bar(
+    x=T, y=hourly_surplus,
+    name="Hourly manager surplus",
+    marker_color=["#2ca02c" if value >= 0 else "#d62728"
+                  for value in hourly_surplus],
+    showlegend=False, row=2, col=1
+)
+fig.add_hline(y=0, line_color="black", line_width=1, row=2, col=1)
+
+fig.update_layout(barmode="group")
+fig.update_xaxes(tickangle=45, row=1, col=1)
+fig.update_yaxes(title_text="Economic benefit [DKK/day]", row=1, col=1)
+fig.update_xaxes(title_text="Hour", dtick=2, row=2, col=1)
+fig.update_yaxes(title_text="Manager surplus [DKK]", row=2, col=1)
+
+save_figure(fig, "03_individual_benefits_budget.png", 1100, 800)
+
 
 fig = go.Figure()
 fig.add_scatter(x=T, y=internal_prices, mode="lines+markers", name="Internal price")
