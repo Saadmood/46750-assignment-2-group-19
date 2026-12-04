@@ -49,7 +49,7 @@ try:
 except ImportError:
     from src.data_loader import load_community
 from q1_model import solve_individual, solve_community
-from models_q2 import DynamicPricingModel
+from src.models_q2 import DynamicPricingModel
 
 HOURS = np.arange(24)
 EPS = 1e-4
