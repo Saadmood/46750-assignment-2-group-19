@@ -1,6 +1,5 @@
 import numpy as np
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 from copy import deepcopy
 from pathlib import Path
 from data_loader import load_community
@@ -28,9 +27,7 @@ for member in com.members:
 
     results_R[i] = solve_individual(member)
 
-    results_I[i] = solve_individual(
-        member, com.contract
-    )
+    results_I[i] = solve_individual(member, com.contract)
 
 result_C = solve_community(com)
 
@@ -57,7 +54,7 @@ for label, values in [("Reference (R)", aggregate_R), ("Individual (I)", aggrega
 fig.add_scatter(x=T, y=cap, mode="lines", line_dash="dash", name="Capacity limit")
 fig.update_xaxes(title_text="Hour", dtick=2)
 fig.update_yaxes(title_text="Aggregate import [kW]")
-save_figure(fig, "01_import_profiles.png", 900, 450)
+save_figure(fig, "q1_import_profiles.png", 900, 450)
 
 breakdown_R = individual_cost_breakdown(
     com, results_R
@@ -92,7 +89,7 @@ for component, label in zip(components, labels):
     fig.add_bar(x=["R", "I", "C"], name=label,
                 y=[breakdown_R[component], breakdown_I[component], breakdown_C[component]])
 fig.update_layout(barmode="stack", yaxis_title="Daily economic cost [DKK]")
-save_figure(fig, "02_cost_breakdown.png", 700, 500)
+save_figure(fig, "q1_cost_breakdown.png", 700, 500)
 
 consumer_ids = []
 benefits_R = []
@@ -126,7 +123,7 @@ fig.add_bar(x=consumer_ids, y=benefits_I, name="Benefit against I")
 fig.add_hline(y=0, line_color="black", line_width=1)
 fig.update_layout(barmode="group", yaxis_title="Individual economic benefit [DKK]")
 fig.update_xaxes(tickangle=45)
-save_figure(fig, "03_individual_benefits.png", 1100, 500)
+save_figure(fig, "q1_individual_benefits.png", 1100, 500)
 
 a = (
     (1 - com.contract.tariff_discount_ratio)
@@ -146,7 +143,7 @@ fig.add_scatter(x=T, y=com.energy_price - b, mode="lines", line_dash="dot",
                 name="Discounted export price")
 fig.update_xaxes(title_text="Hour", dtick=2)
 fig.update_yaxes(title_text="Electricity price [DKK/kWh]")
-save_figure(fig, "04_internal_prices.png", 900, 450)
+save_figure(fig, "q1_internal_prices.png", 900, 450)
 
 def run_sweep(parameter, values):
 
@@ -226,41 +223,46 @@ penalty_rows = run_sweep(
     [0.25, 0.5, 1, 2, 5, 10, 15, 20]
 )
 
-def plot_sensitivity(rows, x, xlabel, filename):
-    fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.15)
+def plot_sensitivity(rows, x, xlabel, cost_filename, exceedance_filename):
+    cost_fig = go.Figure()
+    exceedance_fig = go.Figure()
     for model, color in zip(["R", "I", "C"], ["#636EFA", "#EF553B", "#00A878"]):
         costs = [total_R] * len(x) if model == "R" else [r[f"cost_{model}"] for r in rows]
-        fig.add_scatter(x=x, y=costs, name=model, legendgroup=model,
-                        mode="lines" if model == "R" else "lines+markers",
-                        line=dict(color=color, dash="dash" if model == "R" else "solid"),
-                        row=1, col=1)
-        fig.add_scatter(x=x, y=[r[f"exceedance_{model}"] for r in rows],
-                        mode="lines+markers", line_color=color, name=model,
-                        legendgroup=model, showlegend=False, row=1, col=2)
-    fig.update_xaxes(title_text=xlabel)
-    fig.update_yaxes(title_text="Daily economic cost [DKK]", row=1, col=1)
-    fig.update_yaxes(title_text="Daily capacity exceedance [kWh]", row=1, col=2)
-    save_figure(fig, filename, 1100, 450)
+        cost_fig.add_scatter(
+            x=x, y=costs, name=model, mode="lines" if model == "R" else "lines+markers",
+            line=dict(color=color, dash="dash" if model == "R" else "solid"),
+        )
+        exceedance_fig.add_scatter(
+            x=x, y=[r[f"exceedance_{model}"] for r in rows], name=model,
+            mode="lines+markers", line_color=color,
+        )
+    cost_fig.update_layout(xaxis_title=xlabel, yaxis_title="Daily economic cost [DKK]")
+    exceedance_fig.update_layout(xaxis_title=xlabel, yaxis_title="Daily capacity exceedance [kWh]")
+    save_figure(cost_fig, cost_filename, 800, 450)
+    save_figure(exceedance_fig, exceedance_filename, 800, 450)
 
 plot_sensitivity(
     discount_rows,
     [100 * r["parameter"] for r in discount_rows],
     "Tariff discount [%]",
-    "05_discount_sensitivity.png"
+    "q1_discount_sensitivity_tariffs.png",
+    "q1_discount_sensitivity_exceedance.png"
 )
 
 plot_sensitivity(
     capacity_rows,
     [cap[0] * r["parameter"] for r in capacity_rows],
     "Capacity limit [kW]",
-    "06_capacity_sensitivity.png"
+    "q1_capacity_sensitivity.png",
+    "q1_capacity_sensitivity_exceedance.png"
 )
 
 plot_sensitivity(
     penalty_rows,
     [r["parameter"] for r in penalty_rows],
     "Exceedance penalty [DKK/kWh]",
-    "07_penalty_sensitivity.png"
+    "q1_penalty_sensitivity.png",
+    "q1_penalty_sensitivity_exceedance.png"
 )
 
 classes = ["C1", "C2", "C3", "C4"]
@@ -291,7 +293,7 @@ for row in capacity_rows:
         flexibility[c].append(shifted[c])
 
 
-fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.15)
+fig = go.Figure()
 
 capacity_values = [
     cap[0] * r["parameter"]
@@ -301,9 +303,10 @@ capacity_values = [
 colors = dict(zip(classes, ["#636EFA", "#EF553B", "#00A878", "#AB63FA"]))
 for c in classes:
     fig.add_scatter(x=capacity_values, y=flexibility[c], mode="lines+markers",
-                    name=c, legendgroup=c, line_color=colors[c], row=1, col=1)
-fig.update_xaxes(title_text="Capacity limit [kW]", row=1, col=1)
-fig.update_yaxes(title_text="Daily energy shifted [kWh]", row=1, col=1)
+                    name=c, line_color=colors[c])
+fig.update_xaxes(title_text="Capacity limit [kW]")
+fig.update_yaxes(title_text="Daily energy shifted [kWh]")
+save_figure(fig, "q1_flexibility.png", 800, 450)
 
 
 # Hourly load redistribution by class
@@ -322,13 +325,13 @@ for member in com.members:
         - member.reference_load
     )
 
+fig = go.Figure()
 for c in classes:
-    fig.add_scatter(x=T, y=hourly_deviation[c], mode="lines", name=c, legendgroup=c,
-                    showlegend=False, line_color=colors[c], row=1, col=2)
-fig.add_hline(y=0, line_color="black", line_width=1, row=1, col=2)
-fig.update_xaxes(title_text="Hour", row=1, col=2)
-fig.update_yaxes(title_text="Net load deviation [kW]", row=1, col=2)
-save_figure(fig, "08_flexibility.png", 1200, 450)
+    fig.add_scatter(x=T, y=hourly_deviation[c], mode="lines", name=c, line_color=colors[c])
+fig.add_hline(y=0, line_color="black", line_width=1)
+fig.update_xaxes(title_text="Hour")
+fig.update_yaxes(title_text="Net load deviation [kW]")
+save_figure(fig, "q1_hourly_load_deviation.png", 800, 450)
 
 print(f"All figures saved to: {folder}")
 
