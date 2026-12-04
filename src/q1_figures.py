@@ -57,33 +57,25 @@ fig.update_xaxes(title_text="Hour", dtick=2)
 fig.update_yaxes(title_text="Aggregate import [kW]")
 save_figure(fig, "q1_import_profiles.png", 900, 450)
 
-breakdown_R = individual_cost_breakdown(
-    com, results_R
-)
+breakdown_R = individual_cost_breakdown(com, results_R)
 
-breakdown_I = individual_cost_breakdown(
-    com, results_I, com.contract
-)
+breakdown_I = individual_cost_breakdown(com, results_I, com.contract)
 
-breakdown_C = community_cost_breakdown(
-    com, result_C
-)
+breakdown_C = community_cost_breakdown(com, result_C)
 
 components = [
     "energy",
     "tariff",
     "penalty",
     "disutility",
-    "pv"
-]
+    "pv"]
 
 labels = [
     "Energy",
     "Grid tariffs",
     "Penalty",
     "Disutility",
-    "PV generation"
-]
+    "PV generation"]
 
 fig = go.Figure()
 for component, label in zip(components, labels):
@@ -99,24 +91,12 @@ benefits_I = []
 internal_prices = result_C["dual_price"]
 
 for member in com.members:
-
     i = member.consumer_id
-
-    payment = np.sum(
-        internal_prices * result_C["net"][i]
-    )
-
+    payment = np.sum(internal_prices * result_C["net"][i])
     settlement = payment + result_C["local_cost"][i]
-
     consumer_ids.append(i)
-
-    benefits_R.append(
-        results_R[i]["cost"] - settlement
-    )
-
-    benefits_I.append(
-        results_I[i]["cost"] - settlement
-    )
+    benefits_R.append(results_R[i]["cost"] - settlement)
+    benefits_I.append(results_I[i]["cost"] - settlement)
 
 fig = go.Figure()
 fig.add_bar(x=consumer_ids, y=benefits_R, name="Benefit against R")
@@ -126,31 +106,14 @@ fig.update_layout(barmode="group", yaxis_title="Individual economic benefit [DKK
 fig.update_xaxes(tickangle=45)
 save_figure(fig, "q1_individual_benefits.png", 1100, 500)
 
-a = (
-    (1 - com.contract.tariff_discount_ratio)
-    * com.import_tariff
-)
-
-b = (
-    (1 - com.contract.tariff_discount_ratio)
-    * com.export_tariff
-)
+a = ((1 - com.contract.tariff_discount_ratio) * com.import_tariff)
+b = ((1 - com.contract.tariff_discount_ratio) * com.export_tariff)
 
 # Individual rationality and hourly manager budget in one figure.
 # Internal payments are signed: net exporters receive money.
-hourly_payments = sum(
-    internal_prices * result_C["net"][i]
-    for i in consumer_ids
-)
-
+hourly_payments = sum(internal_prices * result_C["net"][i] for i in consumer_ids)
 alpha = com.contract.penalty_DKK_per_kWh
-
-hourly_meter_cost = (
-    (com.energy_price + a) * result_C["import"]
-    - (com.energy_price - b) * result_C["export"]
-    + (alpha - a) * result_C["exceedance"]
-)
-
+hourly_meter_cost = ((com.energy_price + a) * result_C["import"] - (com.energy_price - b) * result_C["export"] + (alpha - a) * result_C["exceedance"])
 hourly_surplus = hourly_payments - hourly_meter_cost
 
 total_payments = np.sum(hourly_payments)
@@ -159,8 +122,7 @@ manager_surplus = np.sum(hourly_surplus)
 
 # Verify the hourly reconstruction against the optimized meter cost.
 assert np.isclose(meter_cost, result_C["meter_cost"], atol=1e-6, rtol=0)
-assert np.isclose(manager_surplus, total_payments - meter_cost,
-                  atol=1e-6, rtol=0)
+assert np.isclose(manager_surplus, total_payments - meter_cost, atol=1e-6, rtol=0)
 
 fig = make_subplots(
     rows=2,
@@ -171,27 +133,14 @@ fig = make_subplots(
         "Individual rationality under dual settlement",
         f"Manager budget: receipts {total_payments:.2f} DKK | "
         f"external cost {meter_cost:.2f} DKK | "
-        f"surplus {manager_surplus:.2f} DKK"
-    )
-)
+        f"surplus {manager_surplus:.2f} DKK"))
 
-fig.add_bar(
-    x=consumer_ids, y=benefits_R,
-    name="Benefit against R", row=1, col=1
-)
-fig.add_bar(
-    x=consumer_ids, y=benefits_I,
-    name="Benefit against I", row=1, col=1
-)
+fig.add_bar(x=consumer_ids, y=benefits_R, name="Benefit against R", row=1, col=1)
+fig.add_bar(x=consumer_ids, y=benefits_I, name="Benefit against I", row=1, col=1)
 fig.add_hline(y=0, line_color="black", line_width=1, row=1, col=1)
 
-fig.add_bar(
-    x=T, y=hourly_surplus,
-    name="Hourly manager surplus",
-    marker_color=["#2ca02c" if value >= 0 else "#d62728"
-                  for value in hourly_surplus],
-    showlegend=False, row=2, col=1
-)
+fig.add_bar(x=T, y=hourly_surplus, name="Hourly manager surplus", 
+            marker_color=["#2ca02c" if value >= 0 else "#d62728" for value in hourly_surplus],showlegend=False, row=2, col=1)
 fig.add_hline(y=0, line_color="black", line_width=1, row=2, col=1)
 
 fig.update_layout(barmode="group")
@@ -205,75 +154,37 @@ save_figure(fig, "03_individual_benefits_budget.png", 1100, 800)
 
 fig = go.Figure()
 fig.add_scatter(x=T, y=internal_prices, mode="lines+markers", name="Internal price")
-fig.add_scatter(x=T, y=com.energy_price + a, mode="lines", line_dash="dash",
-                name="Discounted import price")
-fig.add_scatter(x=T, y=com.energy_price - b, mode="lines", line_dash="dot",
-                name="Discounted export price")
+fig.add_scatter(x=T, y=com.energy_price + a, mode="lines", line_dash="dash", name="Discounted import price")
+fig.add_scatter(x=T, y=com.energy_price - b, mode="lines", line_dash="dot", name="Discounted export price")
 fig.update_xaxes(title_text="Hour", dtick=2)
 fig.update_yaxes(title_text="Electricity price [DKK/kWh]")
 save_figure(fig, "q1_internal_prices.png", 900, 450)
 
 def run_sweep(parameter, values):
-
     rows = []
-
     for value in values:
-
         new_com = deepcopy(com)
-
         if parameter == "discount":
-
             new_com.contract.tariff_discount_ratio = value
-
         elif parameter == "penalty":
-
             new_com.contract.penalty_DKK_per_kWh = value
-
         elif parameter == "capacity":
-
             new_com.contract.capacity_limit_kW *= value
-
             for i in new_com.contract.individual_capacity_limit_kW:
-
                 new_com.contract.individual_capacity_limit_kW[i] *= value
-
         new_I = {
-            member.consumer_id: solve_individual(
-                member, new_com.contract
-            )
-            for member in new_com.members
-        }
-
+            member.consumer_id: solve_individual(member, new_com.contract) for member in new_com.members}
         new_C = solve_community(new_com)
-
-        import_I = sum(
-            r["import"] for r in new_I.values()
-        )
-
+        import_I = sum(r["import"] for r in new_I.values())
         new_cap = new_com.contract.capacity_limit_kW
-
         rows.append({
             "parameter": value,
-
             "cost_I": sum(r["cost"] for r in new_I.values()),
-
             "cost_C": new_C["cost"],
-
-            "exceedance_R": np.sum(
-                np.maximum(aggregate_R - new_cap, 0)
-            ),
-
-            "exceedance_I": np.sum(
-                np.maximum(import_I - new_cap, 0)
-            ),
-
-            "exceedance_C": np.sum(
-                np.maximum(new_C["import"] - new_cap, 0)
-            ),
-
-            "members": new_C["members"]
-        })
-
+            "exceedance_R": np.sum(np.maximum(aggregate_R - new_cap, 0)),
+            "exceedance_I": np.sum(np.maximum(import_I - new_cap, 0)),
+            "exceedance_C": np.sum(np.maximum(new_C["import"] - new_cap, 0)),
+            "members": new_C["members"]})
     return rows
 
 discount_rows = run_sweep(
