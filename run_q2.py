@@ -127,7 +127,7 @@ def print_member_costs(res, alone_I, label=""):
     for i, mres in res.members.items():
         net = mres.imp - mres.exp
         payment = np.sum(res.prices * net)
-        total = payment + mres.disutility
+        total = payment + mres.total_cost
         alone = alone_I.get(i, float("nan"))
         print(f"{i:<10} {total:12.2f} {alone:10.2f} {total - alone:12.2f}")
 
